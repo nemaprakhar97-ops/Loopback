@@ -1,0 +1,107 @@
+import { CHANNELS, STAGES, type Channel, type Interview, type JournalEvent, type Stage } from "../types";
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); this.name = "ApiError"; }
+}
+
+export type JsonObject = Record<string, unknown>;
+export function object(value: unknown): JsonObject {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "Please provide a JSON object.");
+  return value as JsonObject;
+}
+
+export function textField(value: unknown, name: string, max: number, min = 0, multiline = false): string {
+  if (value === undefined || value === null) value = "";
+  if (typeof value !== "string") throw new ApiError(400, `${name} must be text.`);
+  const cleaned = value.trim();
+  if (cleaned.length < min || cleaned.length > max) throw new ApiError(400, `${name} must contain ${min ? `${min}–` : "no more than "}${max} characters.`);
+  if ((multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/).test(cleaned)) throw new ApiError(400, `${name} contains unsupported characters.`);
+  return cleaned;
+}
+
+export function enumField<T extends string>(value: unknown, allowed: readonly T[], name: string): T {
+  if (typeof value !== "string" || !allowed.includes(value as T)) throw new ApiError(400, `Choose a valid ${name}.`);
+  return value as T;
+}
+
+export function dateField(value: unknown, name: string, required = false): string {
+  const candidate = textField(value, name, 10, required ? 10 : 0);
+  if (!candidate && !required) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(candidate)) throw new ApiError(400, `${name} must use YYYY-MM-DD.`);
+  const parsed = new Date(`${candidate}T12:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== candidate) throw new ApiError(400, `${name} must be a real calendar date.`);
+  return candidate;
+}
+
+function eventDate(value: unknown): string {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return dateField(value, "Timeline date", true);
+  const candidate = textField(value, "Timeline date", 40, 20);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(candidate)) throw new ApiError(400, "Timeline date must be an ISO date or timestamp.");
+  // Verify the calendar portion too: Date parsing alone silently repairs 30 February.
+  dateField(candidate.slice(0, 10), "Timeline date", true);
+  const parsed = new Date(candidate);
+  if (Number.isNaN(parsed.getTime())) throw new ApiError(400, "Timeline date must be a valid timestamp.");
+  return parsed.toISOString();
+}
+
+export function linkedInField(value: unknown): string {
+  const candidate = textField(value, "LinkedIn URL", 500);
+  if (!candidate) return "";
+  let url: URL;
+  try { url = new URL(candidate); } catch { throw new ApiError(400, "Enter a full HTTPS LinkedIn profile URL."); }
+  if (url.protocol !== "https:" || url.username || url.password || url.port || !(url.hostname === "linkedin.com" || url.hostname.endsWith(".linkedin.com"))) throw new ApiError(400, "Use an HTTPS linkedin.com profile URL.");
+  const match = url.pathname.match(/^\/in\/([^/]+)\/?$/i);
+  if (!match) throw new ApiError(400, "Use a LinkedIn person profile URL containing /in/.");
+  let slug: string;
+  try { slug = decodeURIComponent(match[1]); } catch { throw new ApiError(400, "The LinkedIn profile URL is invalid."); }
+  if (!slug || slug.length > 200 || /[\s/\\?#\u0000-\u001f]/.test(slug)) throw new ApiError(400, "The LinkedIn profile URL is invalid.");
+  return `https://www.linkedin.com/in/${encodeURIComponent(slug.toLowerCase())}`;
+}
+
+export function recordId(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(value)) throw new ApiError(400, "The record identifier is invalid.");
+  return value;
+}
+
+export function validateInterview(raw: unknown): Omit<Interview, "id" | "createdAt" | "updatedAt"> {
+  const body = object(raw);
+  if (body.isDemo) throw new ApiError(400, "Example interviews stay in the example workspace. Add a real interview to your journal.");
+  const rawEvents = body.events ?? [];
+  if (!Array.isArray(rawEvents) || rawEvents.length > 100) throw new ApiError(400, "An interview can have up to 100 timeline entries.");
+  const events: JournalEvent[] = rawEvents.map((entry) => {
+    const item = object(entry);
+    return { id: item.id ? recordId(item.id) : crypto.randomUUID(), date: eventDate(item.date), title: textField(item.title, "Timeline title", 160, 1), detail: textField(item.detail, "Timeline detail", 2000, 0, true) };
+  });
+  if (new Set(events.map((event) => event.id)).size !== events.length) throw new ApiError(400, "Timeline entries must have unique identifiers.");
+  return {
+    company: textField(body.company, "Company", 160, 1), role: textField(body.role, "Role", 160, 1),
+    stage: enumField(body.stage ?? "Applied", STAGES, "stage"), coordinator: textField(body.coordinator, "Coordinator", 160),
+    linkedinUrl: linkedInField(body.linkedinUrl), agency: textField(body.agency, "Agency", 160),
+    channel: enumField(body.channel ?? "Email", CHANNELS, "communication channel"),
+    appliedDate: dateField(body.appliedDate, "Application date"), lastContact: dateField(body.lastContact, "Last contact date"),
+    nextUpdate: dateField(body.nextUpdate, "Next update date"), notes: textField(body.notes, "Private notes", 10000, 0, true), events, isDemo: false,
+  };
+}
+
+export interface ReviewInput {
+  rating: number; promised: "yes" | "no"; onTime: "yes" | "no" | "not-applicable";
+  closure: "yes" | "no" | "ongoing"; feedback: "Actionable" | "Generic" | "None" | "Not requested";
+  title: string; comment: string; period: string;
+}
+
+export function validateReview(raw: unknown): ReviewInput {
+  const body = object(raw);
+  if (typeof body.rating !== "number" || !Number.isInteger(body.rating) || body.rating < 1 || body.rating > 5) throw new ApiError(400, "Choose a communication rating from 1 to 5.");
+  const promised = enumField(body.promised, ["yes", "no"] as const, "update promise");
+  return {
+    rating: body.rating, promised,
+    onTime: promised === "no" ? "not-applicable" : enumField(body.onTime, ["yes", "no", "not-applicable"] as const, "update timing"),
+    closure: enumField(body.closure, ["yes", "no", "ongoing"] as const, "process closure"),
+    feedback: enumField(body.feedback, ["Actionable", "Generic", "None", "Not requested"] as const, "feedback category"),
+    title: textField(body.title, "Review title", 120, 5), comment: textField(body.comment, "Review", 2000, 10, true), period: textField(body.period, "Interview period", 40),
+  };
+}
+
+export function reviewContext(process: Interview): { company: string; role: string; coordinator: string; linkedinUrl: string; agency: string; channel: Channel; outcome: Stage } {
+  return { company: process.company, role: process.role, coordinator: process.coordinator, linkedinUrl: process.linkedinUrl, agency: process.agency, channel: process.channel, outcome: process.stage };
+}
