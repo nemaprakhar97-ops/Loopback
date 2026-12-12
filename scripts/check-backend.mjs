@@ -122,5 +122,24 @@ const clean = await call('listProcesses', request('/api/processes'));
 assert.equal(clean.processes.length, 0); checks++;
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 0); checks++;
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 0); checks++;
+const m=(actor,data,status=200)=>call('managers',request('/api/managers',data?'POST':'GET',data,actor),undefined,status)
+const entryM={name:'Test Lead',company:'Test Employer',direct:true,vote:'Mixed',note:'Provided clear objectives each week.',clarity:'Usually',feedback:'Sometimes',autonomy:'Unsure',workload:'Rarely'}
+await m(null,entryM,401)
+await m('a',{...entryM,direct:false},400)
+for(const actor of ['a','b','c'])await m(actor,entryM)
+await m('a',entryM,409)
+const queue=(await m('mod')).queue
+assert.equal(queue.length,3)
+await m('b',{action:'approve',id:queue[0].id},403)
+for(const item of queue){
+ assert.equal((await m(null)).reviews.length,0)
+ await m('mod',{action:'approve',id:item.id})
+}
+const pub=await m(null)
+assert.equal(pub.reviews.length,3)
+assert.ok(!JSON.stringify(pub).includes('synthetic-user'))
+assert.equal(pub.queue.length,0)
+await m('a',{action:'remove',id:(await m('a')).mine[0].id})
+assert.equal((await m(null)).reviews.length,0)
 sqlite.close();
 console.log(`PASS: ${checks} backend assertions covering auth, ownership, public privacy, validation, review snapshots, and cleanup.`);

@@ -234,3 +234,31 @@ export async function resolveReport(request: Request, id: string): Promise<Respo
   }
   return json({ ok: true });
 }
+export async function managers(request:Request){
+ const db=database(), who=session(request);
+ if(request.method==="GET"){
+ const rows=(await db.prepare("SELECT id,owner,profile,payload,status FROM manager_reviews ORDER BY id").all<{id:string,owner:string,profile:string,payload:string,status:string}>()).results;
+ const counts=new Map<string,number>();
+ for(const r of rows)if((r.status==="approved"||r.status==="flagged"))counts.set(r.profile,(counts.get(r.profile)||0)+1)
+ const shared=(r:typeof rows[number])=>({...JSON.parse(r.payload),id:r.id});
+ return json({reviews:rows.filter(r=>(r.status==="approved"||r.status==="flagged")&&(counts.get(r.profile)||0)>=3).map(shared),mine:rows.filter(r=>r.owner===who.userId).map(r=>({...shared(r),status:r.status})),queue:who.isModerator?rows.filter(r=>r.status==="pending"||r.status==="flagged").map(r=>({...shared(r),status:r.status})):[]})
+ }
+ const owner=user(request), input=await body(request);
+ if(input.action==="remove"){
+ await db.prepare("DELETE FROM manager_reviews WHERE id=? AND owner=?").bind(recordId(input.id),owner).run()
+ }else if(input.action==="approve"||input.action==="hide"||input.action==="flag"){
+ if(input.action!=="flag")requireModerator(request)
+ const status=input.action==="approve"?"approved":input.action==="hide"?"hidden":"flagged"
+ await db.prepare(input.action==="flag"?"UPDATE manager_reviews SET status=? WHERE id=? AND status='approved'":"UPDATE manager_reviews SET status=? WHERE id=?").bind(status,recordId(input.id)).run()
+ }else{
+ if(input.direct!==true)throw new ApiError(400,"Confirm that you reported to this manager.")
+ const name=textField(input.name,"Name",90,2),company=textField(input.company,"Company",100,2),note=textField(input.note,"Example",500,20,true)
+ const vote=enumField(input.vote,["Yes","Mixed","No"],"recommendation")
+ const traits=["clarity","feedback","autonomy","workload"].map(k=>enumField(input[k],["Usually","Sometimes","Rarely","Unsure"],"frequency"))
+ const profile=JSON.stringify([name,company].map(x=>x.normalize("NFKC").toLowerCase().replace(/\s+/g," ")))
+ const result=await db.prepare("INSERT OR IGNORE INTO manager_reviews(id,owner,profile,payload) VALUES(?,?,?,?)").bind(crypto.randomUUID(),owner,profile,JSON.stringify({name,company,note,vote,traits,profile})).run()
+ if(!result.meta.changes)throw new ApiError(409,"You already contributed for this manager at this company.")
+ }
+ return json({ok:true})
+}
+
