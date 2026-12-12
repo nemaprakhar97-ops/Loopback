@@ -234,14 +234,35 @@ export async function resolveReport(request: Request, id: string): Promise<Respo
   }
   return json({ ok: true });
 }
+// Character shingles with inverse document frequency, scoped to one profile.
+function similarNotes(notes:string[]){
+ const df=new Map<string,number>()
+ const docs=notes.map(note=>{
+ const clean=note.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim()
+ const grams=new Set(Array.from({length:Math.max(0,clean.length-3)},(_,i)=>clean.slice(i,i+4)))
+ for(const g of grams)df.set(g,(df.get(g)||0)+1)
+ return grams})
+ const weight=(g:string)=>(1+Math.log((notes.length+1)/(1+df.get(g)!)))**2
+ const norm=docs.map(gs=>Math.sqrt([...gs].reduce((a,g)=>a+weight(g),0)))
+ return docs.map((gs,i)=>docs.some((other,j)=>{
+ if(j===i||!norm[i]||!norm[j])return false
+ let dot=0;for(const g of gs)if(other.has(g))dot+=weight(g)
+ return dot/(norm[i]*norm[j])>=0.72}))
+}
 export async function managers(request:Request){
  const db=database(), who=session(request);
  if(request.method==="GET"){
  const rows=(await db.prepare("SELECT id,owner,profile,payload,status FROM manager_reviews ORDER BY id").all<{id:string,owner:string,profile:string,payload:string,status:string}>()).results;
  const counts=new Map<string,number>();
  for(const r of rows)if((r.status==="approved"||r.status==="flagged"))counts.set(r.profile,(counts.get(r.profile)||0)+1)
+ const flagged=new Set<string>()
+ if(who.isModerator){
+ const groups=new Map<string,typeof rows>()
+ for(const row of rows){const group=groups.get(row.profile)||[];group.push(row);groups.set(row.profile,group)}
+ for(const group of groups.values())if(group.some(r=>r.status==="pending"))similarNotes(group.map(r=>JSON.parse(r.payload).note)).forEach((hit,i)=>{if(hit)flagged.add(group[i].id)})
+ }
  const shared=(r:typeof rows[number])=>({...JSON.parse(r.payload),id:r.id});
- return json({reviews:rows.filter(r=>(r.status==="approved"||r.status==="flagged")&&(counts.get(r.profile)||0)>=3).map(shared),mine:rows.filter(r=>r.owner===who.userId).map(r=>({...shared(r),status:r.status})),queue:who.isModerator?rows.filter(r=>r.status==="pending"||r.status==="flagged").map(r=>({...shared(r),status:r.status})):[]})
+ return json({reviews:rows.filter(r=>(r.status==="approved"||r.status==="flagged")&&(counts.get(r.profile)||0)>=3).map(shared),mine:rows.filter(r=>r.owner===who.userId).map(r=>({...shared(r),status:r.status})),queue:who.isModerator?rows.filter(r=>r.status==="pending"||r.status==="flagged").map(r=>({...shared(r),similar:flagged.has(r.id),status:r.status})):[]})
  }
  const owner=user(request), input=await body(request);
  if(input.action==="remove"){
@@ -256,7 +277,10 @@ export async function managers(request:Request){
  const vote=enumField(input.vote,["Yes","Mixed","No"],"recommendation")
  const traits=["clarity","feedback","autonomy","workload"].map(k=>enumField(input[k],["Usually","Sometimes","Rarely","Unsure"],"frequency"))
  const profile=JSON.stringify([name,company].map(x=>x.normalize("NFKC").toLowerCase().replace(/\s+/g," ")))
- const result=await db.prepare("INSERT OR IGNORE INTO manager_reviews(id,owner,profile,payload) VALUES(?,?,?,?)").bind(crypto.randomUUID(),owner,profile,JSON.stringify({name,company,note,vote,traits,profile})).run()
+ if(!who.email)throw new ApiError(403,"A signed-in email is required to review a manager.")
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(profile+"|"+who.email.trim().toLowerCase()))
+ const key=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,"0")).join("")
+ const result=await db.prepare("INSERT OR IGNORE INTO manager_reviews(id,owner,profile,email_hash,payload) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),owner,profile,key,JSON.stringify({name,company,note,vote,traits,profile})).run()
  if(!result.meta.changes)throw new ApiError(409,"You already contributed for this manager at this company.")
  }
  return json({ok:true})

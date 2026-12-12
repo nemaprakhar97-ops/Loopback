@@ -72,9 +72,12 @@ await call('createProcess', request('/api/processes', 'POST', { ...entry, applie
 await call('createProcess', request('/api/processes', 'POST', { ...entry, isDemo: true }), undefined, 400);
 const { process: interviewRecord } = await call('createProcess', request('/api/processes', 'POST', entry), undefined, 201);
 assert.equal(interviewRecord.linkedinUrl, 'https://www.linkedin.com/in/synthetic-contact'); checks++;
+const patchTime={source:'Naukri',timeLog:[{date:'2026-01-01',activity:'Preparation',minutes:75}],interviewed:true}
+await call('updateProcess',request('/api/processes','PATCH',patchTime),interviewRecord.id)
+await call('updateProcess',request('/api/processes','PATCH',{timeLog:[{minutes:-1}]}),interviewRecord.id,400)
 const a = await call('listProcesses', request('/api/processes'));
 const b = await call('listProcesses', request('/api/processes', 'GET', undefined, 'b'));
-assert.equal(a.processes.length, 1); assert.equal(b.processes.length, 0); checks += 2;
+assert.equal(a.processes[0].timeLog[0].minutes,75);assert.equal(a.processes[0].source,"Naukri");assert.equal(a.processes.length, 1); assert.equal(b.processes.length, 0); checks += 2;
 await call('updateProcess', request(`/api/processes/${interviewRecord.id}`, 'PATCH', { notes: 'intrusion' }, 'b'), interviewRecord.id, 404);
 await call('deleteProcess', request(`/api/processes/${interviewRecord.id}`, 'DELETE', undefined, 'b'), interviewRecord.id, 404);
 
@@ -90,7 +93,7 @@ assert.equal(review.company, entry.company); assert.equal(review.evidence, 'Self
 await call('createReview', request('/api/reviews', 'POST', reviewDraft), undefined, 409);
 const publicResult = await call('listReviews', request('/api/reviews', 'GET', undefined, null));
 const publicText = JSON.stringify(publicResult);
-for (const marker of ['PRIVATE-NOTE-MARKER', 'PRIVATE-TIMELINE-MARKER', 'synthetic-user-a', 'a@example.test', 'FORGED-COMPANY']) {
+for (const marker of ['PRIVATE-NOTE-MARKER', 'PRIVATE-TIMELINE-MARKER', 'synthetic-user-a', 'a@example.test', 'FORGED-COMPANY','Naukri','Preparation']) {
   assert.ok(!publicText.includes(marker), `Public records leaked ${marker}`); checks++;
 }
 assert.equal(publicResult.reviews[0].processId, ''); assert.equal(publicResult.reviews[0].mine, false); checks += 2;
@@ -128,8 +131,11 @@ await m(null,entryM,401)
 await m('a',{...entryM,direct:false},400)
 for(const actor of ['a','b','c'])await m(actor,entryM)
 await m('a',entryM,409)
+const second=request('/api/managers','POST',entryM,'alias')
+second.headers.set('oai-authenticated-user-email','A@example.test')
+await call('managers',second,undefined,409)
 const queue=(await m('mod')).queue
-assert.equal(queue.length,3)
+assert.equal(queue.length,3);assert.ok(queue.every(r=>r.similar))
 await m('b',{action:'approve',id:queue[0].id},403)
 for(const item of queue){
  assert.equal((await m(null)).reviews.length,0)

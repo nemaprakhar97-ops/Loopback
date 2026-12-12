@@ -2,6 +2,7 @@ export type Stage = "Applied" | "Screening" | "Interviewing" | "Assignment" | "O
 export type Channel = "Email" | "WhatsApp" | "LinkedIn" | "Referral" | "Job portal" | "Other";
 export interface JournalEvent { id: string; date: string; title: string; detail: string }
 export interface Interview {
+ source?:string; interviewed?:boolean; offered?:boolean; timeLog?:{activity:string;date:string;minutes:number}[];
   id: string; company: string; role: string; stage: Stage; coordinator: string;
   linkedinUrl: string; agency: string; channel: Channel; appliedDate: string;
   lastContact: string; nextUpdate: string; notes: string; events: JournalEvent[];

@@ -15,7 +15,7 @@ export function makeExamples(): Interview[] {
     { company: "Alto Financial", role: "Research Associate", coordinator: "Casey Reed", agency: "Harbour Talent", stage: "Rejected", channel: "WhatsApp", start: -26, last: -4, next: 0, notes: "Clear closure after the final round. Feedback was useful for future interviews." },
   ];
   return rows.map((row, i) => ({
-    id: `demo-${i + 1}`, company: row.company, role: row.role, coordinator: row.coordinator,
+    id: `demo-${i + 1}`,source:["Naukri","LinkedIn","Indeed","Naukri","LinkedIn","Naukri"][i],interviewed:[true,false,false,false,true,true][i],timeLog:[{date:dateAt(row.last),activity:"Preparation",minutes:[90,160,25,10,235,175][i]}], company: row.company, role: row.role, coordinator: row.coordinator,
     agency: row.agency, stage: row.stage as Interview["stage"], channel: row.channel as Interview["channel"],
     linkedinUrl: "", appliedDate: dateAt(row.start), lastContact: dateAt(row.last),
     nextUpdate: ["Rejected", "Withdrawn"].includes(row.stage) ? "" : dateAt(row.next), notes: row.notes,
@@ -77,7 +77,7 @@ export function parseCsv(text: string): string[][] {
   row.push(value); if (row.some(v => v.trim())) rows.push(row);
   return rows;
 }
-export const CSV_FIELDS = ["company", "role", "stage", "coordinator", "linkedinUrl", "agency", "channel", "appliedDate", "lastContact", "nextUpdate", "notes"] as const;
+export const CSV_FIELDS = ["company", "role", "stage", "coordinator", "linkedinUrl", "agency", "channel", "source", "appliedDate", "lastContact", "nextUpdate", "notes"] as const;
 export function csvText(rows: Interview[]) {
   const cell = (value: string) => '"' + (/^[=+@-]/.test(value) ? "'" + value : value).replaceAll('"', '""') + '"';
   return "\uFEFF" + [CSV_FIELDS.join(","), ...rows.map(row => CSV_FIELDS.map(field => cell(row[field] || "")).join(","))].join("\r\n");

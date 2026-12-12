@@ -66,6 +66,10 @@ export function recordId(value: unknown): string {
 export function validateInterview(raw: unknown): Omit<Interview, "id" | "createdAt" | "updatedAt"> {
   const body = object(raw);
   if (body.isDemo) throw new ApiError(400, "Example interviews stay in the example workspace. Add a real interview to your journal.");
+  const log=body.timeLog??[]
+  if(!Array.isArray(log)||log.length>400)throw new ApiError(400,"Up to 400 time entries per application.")
+  const timeLog=log.map(v=>{const t=object(v);if(typeof t.minutes!=="number"||!Number.isInteger(t.minutes)||t.minutes<1||t.minutes>1440)throw new ApiError(400,"Enter 1–1440 minutes.")
+  return {minutes:t.minutes,date:dateField(t.date,"Activity date",true),activity:textField(t.activity,"Activity",50,1)}})
   const rawEvents = body.events ?? [];
   if (!Array.isArray(rawEvents) || rawEvents.length > 100) throw new ApiError(400, "An interview can have up to 100 timeline entries.");
   const events: JournalEvent[] = rawEvents.map((entry) => {
@@ -74,6 +78,9 @@ export function validateInterview(raw: unknown): Omit<Interview, "id" | "created
   });
   if (new Set(events.map((event) => event.id)).size !== events.length) throw new ApiError(400, "Timeline entries must have unique identifiers.");
   return {
+    source:textField(body.source,"Application source",80),timeLog,
+    interviewed:body.stage==="Interviewing"?true:typeof body.interviewed==="boolean"?body.interviewed:undefined,
+    offered:body.stage==="Offer"||body.offered===true,
     company: textField(body.company, "Company", 160, 1), role: textField(body.role, "Role", 160, 1),
     stage: enumField(body.stage ?? "Applied", STAGES, "stage"), coordinator: textField(body.coordinator, "Coordinator", 160),
     linkedinUrl: linkedInField(body.linkedinUrl), agency: textField(body.agency, "Agency", 160),
