@@ -61,6 +61,7 @@ export default function Home() {
   let live=true;function route(){
  const hash=location.hash.slice(1)
  const next=hash==="review"?"journal":(["analytics","journal","community","about"].includes(hash)?hash as View:"home")
+ if(hash==="review")history.replaceState(null,"","/#journal")
  setView(next);setChooseReview(hash==="review");setSelectedId(null);window.scrollTo(0,0)
  if(hash==="prep")location.replace("/managers#prep")
 }

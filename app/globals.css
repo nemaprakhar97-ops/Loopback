@@ -132,7 +132,11 @@
 
 :root { --background:#f7f7fb; --foreground:#272435; --ink:#272435; --muted:#797585; --line:#eae8f0; --accent:#7460bd; --accent-dark:#5e499f; --accent-soft:#eeebfa; --card:#fff; --card-foreground:#272435; --radius:14px; color-scheme:light; font-synthesis:none; text-rendering:optimizeLegibility; -webkit-font-smoothing:antialiased; }
 * { box-sizing:border-box; }
-html { min-width:320px; scroll-behavior:smooth; }
+html { min-width:0; scroll-behavior:smooth; }
+@media (max-width: 340px) {
+  .lb .intro h1 { font-size: 30px; }
+  .lb .paths section h2 { clear: both; padding-top: 10px; }
+}
 body { margin:0; background:var(--background); color:var(--ink); font-family:"Aptos","Segoe UI",Arial,sans-serif; font-size:16px; line-height:1.5; }
 button,input,textarea,select { font:inherit; }
 button,a,input,textarea,select { -webkit-tap-highlight-color:transparent; }
