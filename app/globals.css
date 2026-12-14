@@ -461,3 +461,35 @@ input::placeholder,textarea::placeholder { color:#b0a5bb; opacity:1; }
 .founder strong{display:block;font:38px Georgia;color:#6144b3;margin-top:10px}
 .founder .statline{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #eeeaf9;padding:11px 0;font-size:15px}
 .founder .statline i{background:#967ddb;height:10px;border-radius:6px;margin-right:auto}.founder b{font-weight:600}
+
+.seg8{display:flex;flex-wrap:wrap;gap:4px;background:#ece8f8;border-radius:13px;padding:4px;width:fit-content}
+.seg8 button{padding:10px 15px;background:transparent;border-radius:10px;color:#4f4865;font-weight:600;font-size:15px}
+.seg8 button[aria-pressed=true]{background:white;color:#573bab;box-shadow:0 1px 6px #38276b20}
+.roundEntry p,.dir8 p,.roundRecap p{color:#59526e;line-height:1.55;font-size:16px;margin:12px 0}
+.roundEntry .form-grid{gap:15px;margin:14px 0}
+.roundEntry label{font-weight:600;color:#453d58;font-size:15px;min-width:0}
+.roundEntry .input{margin-top:5px;font-size:16px;font-weight:400;width:100%;height:44px}
+.roundEntry details{margin:16px 0}.roundEntry summary{cursor:pointer;color:#6046af;font-weight:600}
+.round8{min-width:0;margin:22px 0 14px;border:1px solid #dbd3f1;padding:16px;border-radius:15px;background:#faf9ff}
+.round8 legend{padding:0 9px;font-size:19px;font-weight:650;color:#5942a0}
+.member8{border-top:1px dashed #dbd3f1;margin:16px 0}
+.roundRecap section{padding:14px;border-left:3px solid #9b82e0;margin:12px 0;background:#f7f6fb;border-radius:0 12px 12px 0;overflow-wrap:anywhere}
+.sum8{margin:14px 0;background:#e3f4ef;color:#205b50;padding:15px;border-radius:12px;font-weight:600}
+.dirHead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:24px 0 12px}
+.dirHead input{width:min(100%,440px);font-size:16px}
+.profiles8{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:18px;margin-top:22px}
+.profiles8 article{background:white;border:1px solid #e1deec;border-radius:20px;padding:25px;display:flex;flex-direction:column;box-shadow:0 4px 14px #30285505;overflow-wrap:anywhere;min-width:0}
+.profiles8 small{font-weight:600;color:#645879;font-size:14px}
+.profiles8 h2{font:30px/1.15 Georgia,serif;letter-spacing:-1px;margin:12px 0 2px}
+.profiles8 h2 button{font:inherit;text-align:left;color:#4e359d;background:transparent;max-width:100%;overflow-wrap:anywhere}
+.profiles8 h2 button:hover{text-decoration:underline}
+.profiles8 p{margin:0 0 10px}.profiles8 article>.button{margin-top:auto}
+.vote8{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 18px;font-size:14px}
+.vote8 b,.vote8 span{border-radius:9px;padding:7px 9px;background:#ddf5eb;color:#115849}
+.vote8 b+b{background:#ffeadf;color:#9f3c13}.vote8 span{background:#eeeafa;color:#584581}
+.meter8{display:grid;grid-template-columns:1fr auto;font-size:15px;gap:6px;margin-bottom:18px}
+.meter8 b{font-size:14px;color:#534284}.meter8 div{grid-column:1/-1;background:#eeeaf8;border-radius:6px;height:7px}
+.meter8 i{display:block;height:100%;background:#7961c9;border-radius:6px}
+@media(max-width:650px){.roundEntry .form-grid{grid-template-columns:1fr}.profiles8 article{padding:18px}.seg8 button{font-size:14px;padding:9px}.round8{padding:11px}.meter8{font-size:14px}}
+
+.roundEntry input.input,.roundEntry select.input,.dirHead input.input{padding:9px 12px;border:1px solid #d8d2e5;background:white;color:#272435;border-radius:10px;display:block;min-height:44px}.roundEntry select.input{appearance:auto}.roundEntry input.input:focus,.roundEntry select:focus,.dirHead input:focus{outline:2px solid #7a60d0}.roundEntry button,.profiles8 button,.seg8 button{cursor:pointer}

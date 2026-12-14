@@ -33,7 +33,7 @@ export function makeExampleReviews(): ExperienceReview[] {
     { index: 4, rating: 4, title: "Thoughtful coordination from start to finish", comment: "I had to travel from Noida to Gurugram for the final round. Arjun told me the evening before that the panel had moved it online, which saved me a trip. He also explained the variable pay over a call.", promised: "yes", onTime: "yes", closure: "yes", feedback: "Not requested" },
     { index: 1, rating: 4, title: "A useful brief and realistic expectations", comment: "I got the case on Thursday evening. Rohan confirmed I could submit on Monday because I was working on Friday. He acknowledged the deck and said the panel would review it on Wednesday.", promised: "yes", onTime: "yes", closure: "ongoing", feedback: "Not requested" },
   ];
-  return definitions.map((definition, i) => {
+  const samples:ExperienceReview[]=definitions.map((definition, i) => {
     const interview = examples[definition.index];
     return {
       id: `demo-review-${i + 1}`, processId: interview.id, company: interview.company, role: interview.role,
@@ -45,6 +45,12 @@ export function makeExampleReviews(): ExperienceReview[] {
       evidence: "Self-reported", createdAt: new Date(Date.now() - i * 86400000 * 3).toISOString(),
     };
   });
+  samples[1].rounds=[{kind:"Functional",result:"Qualified",feedback:"Actionable",minutes:0,people:[{name:"Sahil Batra",rating:4,conduct:"Respectful",balance:"Flexible hours"}]},{kind:"Panel",result:"No response",feedback:"Requested, no reply",minutes:0,people:[{name:"Riya Basu",rating:3,conduct:"Neutral",balance:"Late hours expected"}]}]
+  return [...samples,...[
+   ["Operations analyst","A call the day after the panel","Kavya called the next morning with the decision. She pointed out where my cost estimate missed the delivery charges."],
+   ["Credit analyst","Clear timeline for the second round","The panel moved my slot twice. Kavya checked my availability each time and confirmed the final result on Friday as promised."],
+   ["Product associate","Feedback on the case exercise","I received a short email with the result. When I asked for more detail, Kavya explained which metrics the panel expected in my case."]
+  ].map(([role,title,comment],i):ExperienceReview=>({...samples[1],id:"demo-extra-"+i,processId:"sample-only-"+i,role,title,comment,rating:4,closure:"yes",onTime:"yes",feedback:i===1?"Generic":"Actionable",outcome:"Rejected",rounds:[]}))]
 }
 export function initials(value: string) { return value.trim().split(/\s+/).slice(0, 2).map(s => s[0]).join("").toUpperCase() || "?"; }
 export function prettyDate(value: string, withYear = false) {
@@ -60,7 +66,7 @@ export function dueText(value: string) {
   if (days < 0) return `${Math.abs(days)}d overdue`;
   return `In ${days} days`;
 }
-export function personKey(review: ExperienceReview) { return (review.linkedinUrl || review.coordinator.toLowerCase().trim()) + "|" + review.company.toLowerCase().trim(); }
+export function personKey(review: ExperienceReview) { return review.linkedinUrl.toLowerCase().replace(/\/$/,"")||[review.coordinator,review.agency||review.company].map(x=>x.normalize("NFKC").trim().toLowerCase().replace(/\s+/g," ")).join("|"); }
 export function emptyInterview(): Interview {
   return { id: "", company: "", role: "", stage: "Applied", coordinator: "", linkedinUrl: "", agency: "", channel: "Email", appliedDate: dateAt(), lastContact: "", nextUpdate: "", notes: "", events: [] };
 }

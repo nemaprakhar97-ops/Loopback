@@ -186,6 +186,38 @@ await sendBeta('a',mark,'PATCH',403)
 await sendBeta('mod',mark,'PATCH')
 assert.equal((await sendBeta('mod',undefined,'GET')).inventory.open,0)
 checks+=7
+{
+const first={kind:"Technical",minutes:40,result:"Qualified",feedback:"Actionable",people:[{name:"Synthetic A",conduct:"Respectful",balance:"Flexible hours",rating:5}]}
+const second={...first,kind:"Panel",minutes:70,result:"No response",feedback:"Requested, no reply",people:[{...first.people[0],name:"Synthetic B",rating:2},{...first.people[0],name:"Synthetic C",rating:3}]}
+const entry8={...entry,rounds:[first,second],hrRating:1,extraMinutes:80,elapsedDays:16,result:"No response",quality:"Requested, no reply"}
+const save8=await call("createProcess",request("/api/processes","POST",entry8,"rounds"),undefined,201)
+const record8=save8.process
+assert.equal(record8.rounds.length,2)
+assert.equal(record8.rounds[1].people[1].rating,3)
+assert.equal(record8.hrRating,1)
+const {estimate}=await import(new URL('./types.mjs',new URL('file:///'+resolve(generated,'server.mjs').replaceAll('\\','/'))))
+assert.equal(estimate(record8),190)
+for(const change of [{hrRating:6},{rounds:[{...first,minutes:-1}]},{rounds:[{...second,people:[{...first.people[0],rating:8}]}]},{elapsedDays:2.5}]){
+ await call("createProcess",request("/api/processes","POST",{...entry8,...change},"rounds"),undefined,400)
+}
+const newDraft={...reviewDraft,processId:record8.id,feedback:"Disputed",rating:1}
+const privateOnly=(await call("createReview",request("/api/reviews","POST",newDraft,"rounds"),undefined,201)).review
+assert.equal(privateOnly.rounds.length,0)
+const shared8=(await call("updateReview",request("/api/reviews","PATCH",{...newDraft,shareRounds:true},"rounds"),privateOnly.id)).review
+assert.equal(shared8.rounds[0].people[0].rating,5)
+assert.equal(shared8.rounds[1].result,"No response")
+assert.equal(shared8.rounds[0].minutes,0)
+assert.equal(shared8.elapsedDays,undefined)
+assert.equal(shared8.extraMinutes,undefined)
+await call("deleteProcess",request("/api/processes","DELETE",undefined,"rounds"),record8.id)
+const quick8=await call("createProcess",request("/api/processes","POST",{...entry8,quick:true,rounds:[]},"quick"),undefined,201)
+assert.equal(quick8.process.quick,true)
+assert.equal(estimate(quick8.process),80)
+await m('culture',{...entryM,company:"New team",advocacy:"Rarely",respect:"Sometimes",boundaries:"Usually"})
+assert.deepEqual((await m('culture')).mine[0].traits.slice(4),["Rarely","Sometimes","Usually"])
+checks+=13
+}
+
 if(process.argv.includes('--load')){
  const {createServer}=await import('node:http')
  const users=Array.from({length:50},(_,i)=>({id:'bench'+i,browser:crypto.randomUUID()}))

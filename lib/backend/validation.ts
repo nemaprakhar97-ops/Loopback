@@ -1,4 +1,4 @@
-import { CHANNELS, STAGES, type Channel, type Interview, type JournalEvent, type Stage } from "../types";
+import { KINDS,QUALITY,RESULTS,MANNERS,BALANCE,CHANNELS, STAGES, type Channel, type Interview, type JournalEvent, type Stage } from "../types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); this.name = "ApiError"; }
@@ -63,6 +63,23 @@ export function recordId(value: unknown): string {
   return value;
 }
 
+function numeric(v:unknown,max:number){
+ if(v==null)return 0
+ if(typeof v!=="number"||!Number.isInteger(v)||v<0||v>max)throw new ApiError(400,"Invalid number or rating.")
+ return v
+}
+function roundList(raw:unknown){
+ if(raw==null)return []
+ if(!Array.isArray(raw)||raw.length>30)throw new ApiError(400,"Enter up to 30 rounds.")
+ return raw.map(row=>{
+  const r=object(row)
+  if(!Array.isArray(r.people)||r.people.length>12)throw new ApiError(400,"Enter up to 12 interviewers per round.")
+  return {kind:enumField(r.kind,KINDS,"round"),result:enumField(r.result,RESULTS,"result"),feedback:enumField(r.feedback,QUALITY,"feedback"),minutes:numeric(r.minutes,10080),
+   people:r.people.map(item=>{const p=object(item);return {name:textField(p.name,"Interviewer",100),rating:numeric(p.rating,5),conduct:enumField(p.conduct,MANNERS,"conduct"),balance:enumField(p.balance,BALANCE,"work-life balance")}})}
+ })
+}
+
+
 export function validateInterview(raw: unknown): Omit<Interview, "id" | "createdAt" | "updatedAt"> {
   const body = object(raw);
   if (body.isDemo) throw new ApiError(400, "Example interviews stay in the example workspace. Add a real interview to your journal.");
@@ -78,8 +95,10 @@ export function validateInterview(raw: unknown): Omit<Interview, "id" | "created
   });
   if (new Set(events.map((event) => event.id)).size !== events.length) throw new ApiError(400, "Timeline entries must have unique identifiers.");
   return {
+    rounds:roundList(body.rounds),quick:body.quick===true,extraMinutes:numeric(body.extraMinutes,60000),elapsedDays:numeric(body.elapsedDays,3650),
+    hrRating:numeric(body.hrRating,5),quality:enumField(body.quality??QUALITY[0],QUALITY,"feedback"),result:body.result?enumField(body.result,RESULTS,"outcome"):"",
     source:textField(body.source,"Application source",80),timeLog,
-    interviewed:body.stage==="Interviewing"?true:typeof body.interviewed==="boolean"?body.interviewed:undefined,
+    interviewed:(Array.isArray(body.rounds)&&body.rounds.length>0)||body.stage==="Interviewing"?true:typeof body.interviewed==="boolean"?body.interviewed:undefined,
     offered:body.stage==="Offer"||body.offered===true,
     company: textField(body.company, "Company", 160, 1), role: textField(body.role, "Role", 160, 1),
     stage: enumField(body.stage ?? "Applied", STAGES, "stage"), coordinator: textField(body.coordinator, "Coordinator", 160),
@@ -92,7 +111,7 @@ export function validateInterview(raw: unknown): Omit<Interview, "id" | "created
 
 export interface ReviewInput {
   rating: number; promised: "yes" | "no"; onTime: "yes" | "no" | "not-applicable";
-  closure: "yes" | "no" | "ongoing"; feedback: "Actionable" | "Generic" | "None" | "Not requested";
+  closure: "yes" | "no" | "ongoing"; feedback: "Actionable" | "Generic" | "None" | "Not requested" | "Disputed" | "Unclear" | "Requested, no reply";
   title: string; comment: string; period: string;
 }
 
@@ -104,7 +123,7 @@ export function validateReview(raw: unknown): ReviewInput {
     rating: body.rating, promised,
     onTime: promised === "no" ? "not-applicable" : enumField(body.onTime, ["yes", "no", "not-applicable"] as const, "update timing"),
     closure: enumField(body.closure, ["yes", "no", "ongoing"] as const, "process closure"),
-    feedback: enumField(body.feedback, ["Actionable", "Generic", "None", "Not requested"] as const, "feedback category"),
+    feedback: enumField(body.feedback, ["Actionable", "Generic", "None", "Not requested","Disputed","Unclear","Requested, no reply"] as const, "feedback category"),
     title: textField(body.title, "Review title", 120, 5), comment: textField(body.comment, "Review", 2000, 10, true), period: textField(body.period, "Interview period", 40),
   };
 }

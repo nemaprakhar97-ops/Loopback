@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Loopback · Job tracker, recruiter and manager reviews",
-  description: "Track applications, follow-ups and time by company. Compare job portals, read community reviews and prepare for interviews.",
+  title: "Loopback · Recruiter, interviewer and manager reviews",
+  description: "Find out who follows up and how managers treat their teams. Share a hiring experience and track your interviews.",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

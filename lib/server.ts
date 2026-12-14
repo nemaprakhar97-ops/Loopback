@@ -165,7 +165,7 @@ export async function createReview(request: Request): Promise<Response> {
   if (existing) throw new ApiError(409, "You already shared this interview. Edit your existing contribution instead.");
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const payload = { ...reviewContext(process), ...clean, period: clean.period || (process.appliedDate || now).slice(0, 7), isDemo: false, evidence: "Self-reported" };
+  const payload = { ...reviewContext(process), ...clean, rounds:input.shareRounds===true?(process.rounds||[]).map(r=>({...r,minutes:0})):[], period: clean.period || (process.appliedDate || now).slice(0, 7), isDemo: false, evidence: "Self-reported" };
   try {
     await db.prepare("INSERT INTO reviews (id, owner_id, process_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, owner, processId, JSON.stringify(payload), now, now).run();
   } catch (error) {
@@ -182,7 +182,7 @@ export async function updateReview(request: Request, id: string): Promise<Respon
   const clean = validateReview({ ...existing, ...input });
   // An explicit review edit is the only operation that refreshes its public snapshot.
   const process = await ownedInterview(row.process_id!, owner);
-  const payload = { ...reviewContext(process), ...clean, period: clean.period || (process.appliedDate || row.created_at).slice(0, 7), isDemo: false, evidence: "Self-reported" };
+  const payload = { ...reviewContext(process), ...clean, rounds:input.shareRounds===true?(process.rounds||[]).map(r=>({...r,minutes:0})):[], period: clean.period || (process.appliedDate || row.created_at).slice(0, 7), isDemo: false, evidence: "Self-reported" };
   const now = new Date().toISOString();
   await database().prepare("UPDATE reviews SET payload = ?, updated_at = ? WHERE id = ? AND owner_id = ?").bind(JSON.stringify(payload), now, id, owner).run();
   return json({ review: { ...payload, id, processId: row.process_id, createdAt: row.created_at, mine: true } });
@@ -285,7 +285,7 @@ export async function managers(request:Request){
  if(input.direct!==true)throw new ApiError(400,"Confirm that you reported to this manager.")
  const name=textField(input.name,"Name",90,2),company=textField(input.company,"Company",100,2),note=textField(input.note,"Example",500,20,true)
  const vote=enumField(input.vote,["Yes","Mixed","No"],"recommendation")
- const traits=["clarity","feedback","autonomy","workload"].map(k=>enumField(input[k],["Usually","Sometimes","Rarely","Unsure"],"frequency"))
+ const traits=["clarity","feedback","autonomy","workload","advocacy","respect","boundaries"].map((k,i)=>enumField(i>=4?(input[k]??"Unsure"):input[k],["Usually","Sometimes","Rarely","Unsure"],"frequency"))
  const profile=JSON.stringify([name,company].map(x=>x.normalize("NFKC").toLowerCase().replace(/\s+/g," ")))
  if(!who.email)throw new ApiError(403,"A signed-in email is required to review a manager.")
  const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(profile+"|"+who.email.trim().toLowerCase()))
@@ -298,7 +298,7 @@ export async function managers(request:Request){
 
 
 const areas=["home","journal","analytics","community","managers","prep","about","review"]
-const actions=["interview_saved","time_logged","recruiter_shared","manager_submitted","manager_search","recruiter_search","questions_copied","draft_copied","prep_changed","csv_imported","demo_edited"]
+const actions=["interview_saved","time_logged","recruiter_shared","manager_submitted","manager_search","recruiter_search","questions_copied","draft_copied","prep_changed","csv_imported","demo_edited","individual_opened","agency_opened","interviewer_opened","quick_saved","detailed_saved"]
 async function fingerprint(value:string){
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("loopback-metrics-v1:"+value))
  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")
