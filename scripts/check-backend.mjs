@@ -164,5 +164,59 @@ assert.equal((await m(null)).reviews.length,0)
 assert.equal((await m('d')).reviews.length,0)
 await call('deleteReview',request('/api/reviews','DELETE',undefined,'d'),shared.review.id)
 assert.equal((await m('d')).unlocked,false)
+const sendBeta=(actor,payload,method='POST',status=200)=>call('beta',request('/api/beta',method,payload,actor),undefined,status)
+const browser=crypto.randomUUID(),hit={browser,feature:'journal'}
+await sendBeta(null,undefined,'GET',401)
+await sendBeta('a',undefined,'GET',403)
+await sendBeta(null,{...hit,feature:'private data'},'POST',400)
+await sendBeta(null,hit)
+await sendBeta('a',hit)
+await sendBeta('mod',hit)
+await sendBeta('a',{...hit,feature:'analytics'})
+await sendBeta(null,{...hit,kind:'Idea',message:'Synthetic feedback'},'POST',201)
+const stats=await sendBeta('mod',undefined,'GET')
+assert.equal(stats.totals.browsers,1)
+assert.equal(stats.totals.accounts,1)
+assert.equal(stats.features[0].hits,2)
+assert.equal(stats.feedback.length,1)
+assert.ok(!JSON.stringify(stats).includes(browser))
+assert.ok(!JSON.stringify(stats).includes('synthetic-user'))
+const mark={id:stats.feedback[0].id,done:true}
+await sendBeta('a',mark,'PATCH',403)
+await sendBeta('mod',mark,'PATCH')
+assert.equal((await sendBeta('mod',undefined,'GET')).inventory.open,0)
+checks+=7
+if(process.argv.includes('--load')){
+ const {createServer}=await import('node:http')
+ const users=Array.from({length:50},(_,i)=>({id:'bench'+i,browser:crypto.randomUUID()}))
+ for(const u of users)for(let i=0;i<10;i++)await server.createProcess(request('/api/processes','POST',entry,u.id))
+ const http=createServer(async(req,res)=>{
+  const [,actor,route]=req.url.split('/')
+  const u=users[Number(actor)]
+  const write=route==='beta'||route==='createProcess'
+  const payload=route==='beta'?{browser:u.browser,feature:'journal'}:route==='createProcess'?entry:undefined
+  const result=await server.api(()=>server[route](request('/api/'+route,write?'POST':'GET',payload,u.id)))
+  res.writeHead(result.status,{'Content-Type':'application/json'});res.end(await result.text())
+ })
+ await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
+ try{
+ for(const concurrency of [10,25,50]){
+ const ms=[],start=performance.now();let errors=0
+ await Promise.all(users.slice(0,concurrency).map(async(u,i)=>{
+ for(let j=0;j<20;j++){
+ const route=['listProcesses','listReviews','managers','beta','createProcess'][j%5]
+ const t=performance.now()
+ try{const r=await fetch('http://127.0.0.1:'+http.address().port+'/'+i+'/'+route,{signal:AbortSignal.timeout(10000)});const body=await r.json()
+ if(!r.ok||body.error||route==='listProcesses'&&body.processes.length<10||route==='beta'&&!body.ok||route==='createProcess'&&!body.process)errors++}catch{errors++}
+ ms.push(performance.now()-t)
+ }
+ }))
+ ms.sort((a,b)=>a-b)
+ console.log(JSON.stringify({concurrency,requests:ms.length,errors,p95ms:Math.ceil(ms[Math.ceil(ms.length*.95)-1]),elapsedMs:Math.ceil(performance.now()-start)}))
+ assert.equal(errors,0)
+ }
+ }finally{http.close()}
+}
+
 sqlite.close();
 console.log(`PASS: ${checks} backend assertions covering auth, ownership, public privacy, validation, review snapshots, and cleanup.`);

@@ -296,3 +296,51 @@ export async function managers(request:Request){
  return json({ok:true})
 }
 
+
+const areas=["home","journal","analytics","community","managers","prep","about","review"]
+const actions=["interview_saved","time_logged","recruiter_shared","manager_submitted","manager_search","recruiter_search","questions_copied","draft_copied","prep_changed","csv_imported","demo_edited"]
+async function fingerprint(value:string){
+ const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("loopback-metrics-v1:"+value))
+ return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")
+}
+export async function beta(request:Request){
+ const db=database(),who=session(request)
+ const today=new Date(Date.now()+19800000).toISOString().slice(0,10)
+ if(request.method==="GET"){
+  requireModerator(request)
+  const days=Number(new URL(request.url).searchParams.get("days"))||7
+  if(![1,7,30].includes(days))throw new ApiError(400,"Select a valid period.")
+  const start=new Date(Date.parse(today)-(days-1)*86400000).toISOString().slice(0,10)
+  const [totals,features,daily,feedback,inventory]=await Promise.all([
+   db.prepare("SELECT COUNT(DISTINCT browser) browsers,COUNT(DISTINCT NULLIF(account,'')) accounts, (SELECT COUNT(*) FROM (SELECT browser FROM activity_daily WHERE day>=? GROUP BY browser HAVING COUNT(DISTINCT day)>1)) returningBrowsers FROM activity_daily WHERE day>=?").bind(start,start).first(),
+   db.prepare("SELECT feature,COUNT(DISTINCT browser) browsers,SUM(hits) hits FROM activity_daily WHERE day>=? GROUP BY feature ORDER BY browsers DESC,hits DESC").bind(start).all(),
+   db.prepare("SELECT day,COUNT(DISTINCT browser) browsers,COUNT(DISTINCT NULLIF(account,'')) accounts FROM activity_daily WHERE day>=? GROUP BY day ORDER BY day DESC").bind(start).all(),
+   db.prepare("SELECT id,day,feature,kind,message,done FROM beta_feedback ORDER BY done, rowid DESC LIMIT 100").all(),
+   db.prepare("SELECT (SELECT COUNT(*) FROM interviews) interviews,(SELECT COUNT(DISTINCT owner_id) FROM interviews) owners,(SELECT COUNT(*) FROM reviews WHERE hidden=0) reviews,(SELECT COUNT(*) FROM manager_reviews WHERE status='pending') pending,(SELECT COUNT(*) FROM beta_feedback WHERE done=0) open").first()
+  ])
+  return json({start,today,totals,features:features.results,daily:daily.results,feedback:feedback.results,inventory})
+ }
+ if(request.method==="PATCH"){
+  requireModerator(request)
+  const input=await body(request)
+  if(typeof input.done!=="boolean")throw new ApiError(400,"Choose a status.")
+  await db.prepare("UPDATE beta_feedback SET done=? WHERE id=?").bind(input.done?1:0,recordId(input.id)).run()
+  return json({ok:true})
+ }
+ const input=await body(request)
+ if(typeof input.browser!=="string"||!/^[-a-f0-9]{36}$/i.test(input.browser)||typeof input.feature!=="string")throw new ApiError(400,"Invalid activity.")
+ const feature=input.feature
+ const browser=await fingerprint(input.browser)
+ const account=who.userId?await fingerprint("account:"+who.userId):""
+ if(input.kind!==undefined){
+  if(!areas.includes(feature)||typeof input.kind!=="string"||!["Issue","Idea","Confusing","Helpful"].includes(input.kind)||typeof input.message!=="string"||input.message.trim().length<5||input.message.length>1200)throw new ApiError(400,"Choose a category and write 5–1,200 characters.")
+  const result=await db.prepare("INSERT INTO beta_feedback(id,day,sender,feature,kind,message) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM beta_feedback WHERE sender=? AND day=?)<8").bind(crypto.randomUUID(),today,account||browser,feature,input.kind,input.message.trim(),account||browser,today).run()
+  if(!result.meta.changes)throw new ApiError(429,"Daily feedback limit reached. Please try tomorrow.")
+  return json({ok:true},201)
+ }
+ if(!areas.includes(feature)&&!actions.includes(feature))throw new ApiError(400,"Unknown activity.")
+ if(who.isModerator||request.headers.get("DNT")==="1"||request.headers.get("Sec-GPC")==="1")return json({ok:true})
+ await db.prepare("INSERT INTO activity_daily(day,browser,account,feature) VALUES(?,?,?,?) ON CONFLICT(day,browser,account,feature) DO UPDATE SET hits=hits+1 WHERE hits<500").bind(today,browser,account,feature).run()
+ return json({ok:true})
+}
+
