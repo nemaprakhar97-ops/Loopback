@@ -144,10 +144,15 @@ export async function deleteProcess(request: Request, id: string): Promise<Respo
   return json({ ok: true });
 }
 
+async function contributed(owner?:string) {
+ if(!owner) return false;
+ return Boolean(await database().prepare("SELECT 1 FROM reviews WHERE owner_id = ? AND hidden = 0 LIMIT 1").bind(owner).first());
+}
 export async function listReviews(request: Request): Promise<Response> {
   const viewer = session(request).userId;
+  if(!await contributed(viewer)) return json({unlocked:false,reviews:[]});
   const result = await database().prepare("SELECT id, owner_id, process_id, payload, created_at, updated_at FROM reviews WHERE hidden = 0 ORDER BY created_at DESC LIMIT 300").all<StoredRow>();
-  return json({ reviews: result.results.map((row) => review(row, viewer)) });
+  return json({ unlocked:true, reviews: result.results.map((row) => review(row, viewer)) });
 }
 export async function createReview(request: Request): Promise<Response> {
   const owner = user(request);
@@ -252,7 +257,12 @@ function similarNotes(notes:string[]){
 export async function managers(request:Request){
  const db=database(), who=session(request);
  if(request.method==="GET"){
- const rows=(await db.prepare("SELECT id,owner,profile,payload,status FROM manager_reviews ORDER BY id").all<{id:string,owner:string,profile:string,payload:string,status:string}>()).results;
+ const unlocked=await contributed(who.userId)
+ if(!who.userId) return json({unlocked:false,reviews:[],mine:[],queue:[]})
+ const query=unlocked||who.isModerator
+   ? db.prepare("SELECT id,owner,profile,payload,status FROM manager_reviews ORDER BY id")
+   : db.prepare("SELECT id,owner,profile,payload,status FROM manager_reviews WHERE owner=?").bind(who.userId)
+ const rows=(await query.all<{id:string,owner:string,profile:string,payload:string,status:string}>()).results;
  const counts=new Map<string,number>();
  for(const r of rows)if((r.status==="approved"||r.status==="flagged"))counts.set(r.profile,(counts.get(r.profile)||0)+1)
  const flagged=new Set<string>()
@@ -262,7 +272,7 @@ export async function managers(request:Request){
  for(const group of groups.values())if(group.some(r=>r.status==="pending"))similarNotes(group.map(r=>JSON.parse(r.payload).note)).forEach((hit,i)=>{if(hit)flagged.add(group[i].id)})
  }
  const shared=(r:typeof rows[number])=>({...JSON.parse(r.payload),id:r.id});
- return json({reviews:rows.filter(r=>(r.status==="approved"||r.status==="flagged")&&(counts.get(r.profile)||0)>=3).map(shared),mine:rows.filter(r=>r.owner===who.userId).map(r=>({...shared(r),status:r.status})),queue:who.isModerator?rows.filter(r=>r.status==="pending"||r.status==="flagged").map(r=>({...shared(r),similar:flagged.has(r.id),status:r.status})):[]})
+ return json({unlocked,reviews:!unlocked?[]:rows.filter(r=>(r.status==="approved"||r.status==="flagged")&&(counts.get(r.profile)||0)>=3).map(shared),mine:rows.filter(r=>r.owner===who.userId).map(r=>({...shared(r),status:r.status})),queue:who.isModerator?rows.filter(r=>r.status==="pending"||r.status==="flagged").map(r=>({...shared(r),similar:flagged.has(r.id),status:r.status})):[]})
  }
  const owner=user(request), input=await body(request);
  if(input.action==="remove"){

@@ -91,21 +91,30 @@ await call('createReview', request('/api/reviews', 'POST', { ...reviewDraft, rat
 const { review } = await call('createReview', request('/api/reviews', 'POST', reviewDraft), undefined, 201);
 assert.equal(review.company, entry.company); assert.equal(review.evidence, 'Self-reported'); checks += 2;
 await call('createReview', request('/api/reviews', 'POST', reviewDraft), undefined, 409);
-const publicResult = await call('listReviews', request('/api/reviews', 'GET', undefined, null));
+for(const actor of [null,'b']) {
+ const locked=await call('listReviews',request('/api/reviews','GET',undefined,actor))
+ assert.deepEqual(locked,{unlocked:false,reviews:[]}); checks++
+}
+const other=await call('createProcess',request('/api/processes','POST',entry,'b'),undefined,201)
+assert.equal((await call('listReviews',request('/api/reviews','GET',undefined,'b'))).unlocked,false)
+await call('createReview',request('/api/reviews','POST',{...reviewDraft,processId:other.process.id},'b'),undefined,201)
+const publicResult = await call('listReviews', request('/api/reviews','GET',undefined,'b')); publicResult.reviews=publicResult.reviews.filter(x=>!x.mine);
 const publicText = JSON.stringify(publicResult);
 for (const marker of ['PRIVATE-NOTE-MARKER', 'PRIVATE-TIMELINE-MARKER', 'synthetic-user-a', 'a@example.test', 'FORGED-COMPANY','Naukri','Preparation']) {
   assert.ok(!publicText.includes(marker), `Public records leaked ${marker}`); checks++;
 }
 assert.equal(publicResult.reviews[0].processId, ''); assert.equal(publicResult.reviews[0].mine, false); checks += 2;
 await call('updateProcess', request(`/api/processes/${interviewRecord.id}`, 'PATCH', { coordinator: 'New private coordinator' }), interviewRecord.id);
-const snapshot = await call('listReviews', request('/api/reviews', 'GET', undefined, null));
+const snapshot = await call('listReviews', request('/api/reviews','GET',undefined,'b')); snapshot.reviews=snapshot.reviews.filter(x=>!x.mine);
 assert.equal(snapshot.reviews[0].coordinator, entry.coordinator); checks++;
 await call('updateReview', request(`/api/reviews/${review.id}`, 'PATCH', { comment: 'A deliberately edited synthetic public experience.' }, 'b'), review.id, 404);
 await call('deleteReview', request(`/api/reviews/${review.id}`, 'DELETE', undefined, 'b'), review.id, 404);
 await call('updateReview', request(`/api/reviews/${review.id}`, 'PATCH', { comment: 'A deliberately edited synthetic public experience.' }), review.id);
-const refreshed = await call('listReviews', request('/api/reviews', 'GET', undefined, null));
+const refreshed = await call('listReviews', request('/api/reviews','GET',undefined,'b')); refreshed.reviews=refreshed.reviews.filter(x=>!x.mine);
 assert.equal(refreshed.reviews[0].coordinator, 'New private coordinator'); checks++;
 
+await call('deleteProcess',request('/api/processes','DELETE',undefined,'b'),other.process.id)
+assert.equal((await call('listReviews',request('/api/reviews','GET',undefined,'b'))).unlocked,false)
 await call('createReport', request('/api/reports', 'POST', { reviewId: review.id, reason: 'Synthetic report requiring moderator inspection.' }, 'b'), undefined, 201);
 const ownReports = await call('listReports', request('/api/reports', 'GET', undefined, 'b'));
 assert.equal(ownReports.reports.length, 1); checks++;
@@ -141,11 +150,19 @@ for(const item of queue){
  assert.equal((await m(null)).reviews.length,0)
  await m('mod',{action:'approve',id:item.id})
 }
-const pub=await m(null)
+assert.equal((await m(null)).reviews.length,0)
+assert.equal((await m('a')).mine.length,1)
+assert.equal((await m('a')).reviews.length,0)
+const contributor=await call('createProcess',request('/api/processes','POST',entry,'d'),undefined,201)
+const shared=await call('createReview',request('/api/reviews','POST',{...reviewDraft,processId:contributor.process.id},'d'),undefined,201)
+const pub=await m('d')
 assert.equal(pub.reviews.length,3)
 assert.ok(!JSON.stringify(pub).includes('synthetic-user'))
 assert.equal(pub.queue.length,0)
 await m('a',{action:'remove',id:(await m('a')).mine[0].id})
 assert.equal((await m(null)).reviews.length,0)
+assert.equal((await m('d')).reviews.length,0)
+await call('deleteReview',request('/api/reviews','DELETE',undefined,'d'),shared.review.id)
+assert.equal((await m('d')).unlocked,false)
 sqlite.close();
 console.log(`PASS: ${checks} backend assertions covering auth, ownership, public privacy, validation, review snapshots, and cleanup.`);

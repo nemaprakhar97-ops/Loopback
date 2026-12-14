@@ -7,12 +7,12 @@ export function dateAt(offset = 0) {
 }
 export function makeExamples(): Interview[] {
   const rows = [
-    { company: "Northstar Labs", role: "Product Analyst", coordinator: "Avery Morgan", agency: "Harbour Talent", stage: "Interviewing", channel: "WhatsApp", start: -18, last: -6, next: -2, notes: "Ask about the product team's priorities for the next quarter." },
-    { company: "Forma Studio", role: "Strategy Associate", coordinator: "Jordan Ellis", agency: "", stage: "Assignment", channel: "Email", start: -13, last: -2, next: 1, notes: "Case study submitted. Save a copy of the final presentation." },
-    { company: "Orbit Analytics", role: "Business Analyst", coordinator: "Riley Chen", agency: "People & Co.", stage: "Screening", channel: "LinkedIn", start: -9, last: -3, next: 0, notes: "Interested in the customer insights team." },
-    { company: "Kindred Health", role: "Operations Associate", coordinator: "Taylor Brooks", agency: "", stage: "Applied", channel: "Referral", start: -5, last: -5, next: 3, notes: "A referral introduction. No interview arranged yet." },
-    { company: "Paperplane", role: "Growth Analyst", coordinator: "Sam Rivera", agency: "", stage: "Offer", channel: "Email", start: -28, last: -1, next: 4, notes: "Review the offer details and prepare questions about the role." },
-    { company: "Alto Financial", role: "Research Associate", coordinator: "Casey Reed", agency: "Harbour Talent", stage: "Rejected", channel: "WhatsApp", start: -26, last: -4, next: 0, notes: "Clear closure after the final round. Feedback was useful for future interviews." },
+    { company: "Northstar Labs", role: "Product Analyst", coordinator: "Kavya Iyer", agency: "Harbour Talent", stage: "Interviewing", channel: "WhatsApp", start: -18, last: -6, next: -2, notes: "Ask about the product team's priorities for the next quarter." },
+    { company: "Forma Studio", role: "Strategy Associate", coordinator: "Rohan Kulkarni", agency: "", stage: "Assignment", channel: "Email", start: -13, last: -2, next: 1, notes: "Case study submitted. Save a copy of the final presentation." },
+    { company: "Orbit Analytics", role: "Business Analyst", coordinator: "Zoya Khan", agency: "People & Co.", stage: "Screening", channel: "LinkedIn", start: -9, last: -3, next: 0, notes: "Interested in the customer insights team." },
+    { company: "Kindred Health", role: "Operations Associate", coordinator: "Ananya Rao", agency: "", stage: "Applied", channel: "Referral", start: -5, last: -5, next: 3, notes: "A referral introduction. No interview arranged yet." },
+    { company: "Paperplane", role: "Growth Analyst", coordinator: "Arjun Sethi", agency: "", stage: "Offer", channel: "Email", start: -28, last: -1, next: 4, notes: "Review the offer details and prepare questions about the role." },
+    { company: "Alto Financial", role: "Research Associate", coordinator: "Neha Menon", agency: "Harbour Talent", stage: "Rejected", channel: "WhatsApp", start: -26, last: -4, next: 0, notes: "Clear closure after the final round. Feedback was useful for future interviews." },
   ];
   return rows.map((row, i) => ({
     id: `demo-${i + 1}`,source:["Naukri","LinkedIn","Indeed","Naukri","LinkedIn","Naukri"][i],interviewed:[true,false,false,false,true,true][i],timeLog:[{date:dateAt(row.last),activity:"Preparation",minutes:[90,160,25,10,235,175][i]}], company: row.company, role: row.role, coordinator: row.coordinator,
@@ -28,10 +28,10 @@ export function makeExamples(): Interview[] {
 export function makeExampleReviews(): ExperienceReview[] {
   const examples = makeExamples();
   const definitions = [
-    { index: 5, rating: 5, title: "A clear answer, even though it was a no", comment: "I did not get the role, but Casey kept me informed after both interviews. The final response included specific feedback about my research exercise, which helped me prepare for the next process.", promised: "yes", onTime: "yes", closure: "yes", feedback: "Actionable" },
-    { index: 0, rating: 2, title: "Still waiting after the promised update", comment: "An update was promised after the second interview. I followed up once on WhatsApp and have not recorded a reply yet. I would have appreciated a revised timeline, even if the decision was still pending.", promised: "yes", onTime: "no", closure: "ongoing", feedback: "None" },
-    { index: 4, rating: 4, title: "Thoughtful coordination from start to finish", comment: "The interview schedule and next steps were explained clearly. One interview was moved, but I received advance notice. The coordinator was approachable when I had questions about the offer.", promised: "yes", onTime: "yes", closure: "yes", feedback: "Not requested" },
-    { index: 1, rating: 4, title: "A useful brief and realistic expectations", comment: "Jordan explained the assignment and the expected turnaround before I started. There is no final decision yet, but communication has been consistent and I know when the next update is due.", promised: "yes", onTime: "yes", closure: "ongoing", feedback: "Not requested" },
+    { index: 5, rating: 5, title: "A clear answer, even though it was a no", comment: "Neha called a day after the final round. She said my market sizing was fine but I’d missed the distributor margins. That was useful for the next case I worked on.", promised: "yes", onTime: "yes", closure: "yes", feedback: "Actionable" },
+    { index: 0, rating: 2, title: "Still waiting after the promised update", comment: "Kavya said I’d hear back by Friday after the second round. I sent one WhatsApp message on Monday. It’s Tuesday now and I’m still waiting for a revised date.", promised: "yes", onTime: "no", closure: "ongoing", feedback: "None" },
+    { index: 4, rating: 4, title: "Thoughtful coordination from start to finish", comment: "I had to travel from Noida to Gurugram for the final round. Arjun told me the evening before that the panel had moved it online, which saved me a trip. He also explained the variable pay over a call.", promised: "yes", onTime: "yes", closure: "yes", feedback: "Not requested" },
+    { index: 1, rating: 4, title: "A useful brief and realistic expectations", comment: "I got the case on Thursday evening. Rohan confirmed I could submit on Monday because I was working on Friday. He acknowledged the deck and said the panel would review it on Wednesday.", promised: "yes", onTime: "yes", closure: "ongoing", feedback: "Not requested" },
   ];
   return definitions.map((definition, i) => {
     const interview = examples[definition.index];
