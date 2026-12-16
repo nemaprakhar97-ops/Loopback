@@ -5,6 +5,7 @@ import {
   BALANCE,
   MANNERS,
   STAGES,
+  stageForOutcome,
   CHANNELS,
   estimate,
   type Interview,
@@ -178,16 +179,7 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
         {pick("Overall outcome", ["Choose", ...RESULTS], p.result || "Choose", (v) =>
           update({
             result: v === "Choose" ? "" : v,
-            stage:
-              v === "Rejected"
-                ? "Rejected"
-                : v === "Offer"
-                  ? "Offer"
-                  : v === "Withdrew"
-                    ? "Withdrawn"
-                    : v === "Choose"
-                      ? p.stage
-                      : "Interviewing",
+            stage: stageForOutcome(v, p.stage),
           }),
         )}
         {pick("Feedback from HR", QUALITY, p.quality || QUALITY[0], (quality) =>

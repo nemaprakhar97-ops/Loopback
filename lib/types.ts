@@ -61,7 +61,14 @@ export function estimate(p: Interview) {
 }
 
 export type Stage =
-  "Applied" | "Screening" | "Interviewing" | "Assignment" | "Offer" | "Rejected" | "Withdrawn";
+  | "Applied"
+  | "Screening"
+  | "Interviewing"
+  | "Assignment"
+  | "Offer"
+  | "Rejected"
+  | "No reply"
+  | "Withdrawn";
 export type Channel = "Email" | "WhatsApp" | "LinkedIn" | "Referral" | "Job portal" | "Other";
 export interface JournalEvent {
   id: string;
@@ -143,6 +150,7 @@ export const STAGES: Stage[] = [
   "Assignment",
   "Offer",
   "Rejected",
+  "No reply",
   "Withdrawn",
 ];
 export const CHANNELS: Channel[] = [
@@ -153,4 +161,16 @@ export const CHANNELS: Channel[] = [
   "Job portal",
   "Other",
 ];
-export const CLOSED_STAGES: Stage[] = ["Offer", "Rejected", "Withdrawn"];
+// "No reply" means the candidate was ghosted: the process ended in silence.
+export const CLOSED_STAGES: Stage[] = ["Offer", "Rejected", "No reply", "Withdrawn"];
+
+/** Maps the overall outcome picked in the editor to a tracker stage. */
+export function stageForOutcome(outcome: string, current: Stage): Stage {
+  if (outcome === "Rejected") return "Rejected";
+  if (outcome === "Offer") return "Offer";
+  if (outcome === "Withdrew") return "Withdrawn";
+  if (outcome === "No response") return "No reply";
+  if (outcome === "Choose") return current;
+  // Still in progress: keep a later in-progress stage such as Assignment.
+  return current === "Assignment" ? current : "Interviewing";
+}

@@ -55,7 +55,7 @@ import {
 import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
 import Directory from "@/components/loopback/directory";
-import Entry, { RoundSummary, blankRound } from "@/components/loopback/rounds";
+import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
 import Founder from "@/components/loopback/founder";
 function track(detail: string) {
@@ -64,8 +64,8 @@ function track(detail: string) {
 type View = "founder" | "home" | "analytics" | "journal" | "community" | "about" | "moderation";
 type Draft = {
   rating: number;
-  promised: "yes" | "no";
-  onTime: "yes" | "no" | "not-applicable";
+  promised: "yes" | "no" | "";
+  onTime: "yes" | "no" | "not-applicable" | "";
   closure: "yes" | "no" | "ongoing";
   feedback: ExperienceReview["feedback"];
   title: string;
@@ -96,7 +96,7 @@ async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 function StageBadge({ stage }: { stage: Stage }) {
   return (
-    <span className={`stage-badge stage-${stage.toLowerCase()}`}>
+    <span className={`stage-badge stage-${stage.toLowerCase().replace(/\s+/g, "-")}`}>
       <span />
       {stage}
     </span>
@@ -441,8 +441,8 @@ export default function Home() {
   const records = mode === "demo" ? examples : processes;
   const active = records.filter((p) => !CLOSED_STAGES.includes(p.stage));
   const due = active.filter((p) => p.nextUpdate && p.nextUpdate <= dateAt());
-  const interviewCount = records.filter((p) =>
-    ["Interviewing", "Assignment", "Offer", "Rejected"].includes(p.stage),
+  const interviewCount = records.filter(
+    (p) => p.interviewed === true || ["Interviewing", "Assignment", "Offer"].includes(p.stage),
   ).length;
   const allReviews = [...reviews, ...exampleReviews];
   const myReviewCount = (mode === "demo" ? exampleReviews : reviews).filter((r) => r.mine).length;
@@ -466,7 +466,9 @@ export default function Home() {
     setEditor(
       interview
         ? { ...interview, events: [...interview.events] }
-        : { ...emptyInterview(), stage: "Interviewing", quick: false, rounds: [blankRound()] },
+        : // New entries start as "Applied" with no rounds, so an application is never
+          // counted as an interview until the candidate records one.
+          { ...emptyInterview(), quick: false, rounds: [] },
     );
     setSelectedId(null);
   }
@@ -584,8 +586,9 @@ export default function Home() {
           }
         : {
             rating: process.hrRating || 0,
-            promised: "no",
-            onTime: "not-applicable",
+            // Left blank on purpose: the contributor must answer, so meters aren't skewed.
+            promised: "",
+            onTime: "",
             closure:
               process.result === "No response"
                 ? "no"
@@ -644,7 +647,8 @@ export default function Home() {
           agency: p.agency,
           channel: p.channel,
           outcome: p.stage,
-          onTime: draft.promised === "no" ? "not-applicable" : draft.onTime,
+          promised: draft.promised || "no",
+          onTime: draft.promised === "no" ? "not-applicable" : draft.onTime || "not-applicable",
           isDemo: true,
           evidence: "Self-reported",
           createdAt: reviewing.existing?.createdAt || new Date().toISOString(),
@@ -821,7 +825,12 @@ export default function Home() {
       {label}
     </button>
   );
-  const options = (arr: readonly string[]) => arr.map((x) => <option key={x}>{x}</option>);
+  const options = (arr: readonly string[]) =>
+    arr.map((x) => (
+      <option key={x} value={x}>
+        {x || "Choose"}
+      </option>
+    ));
   const detail = (p: Interview) => {
     setSelectedId(p.id);
     setShowUpdate(false);
@@ -1413,8 +1422,8 @@ export default function Home() {
               <div className="form-grid">
                 {Object.entries({
                   rating: ["", "1", "2", "3", "4", "5"],
-                  promised: ["yes", "no"],
-                  onTime: ["yes", "no", "not-applicable"],
+                  promised: ["", "yes", "no"],
+                  onTime: ["", "yes", "no", "not-applicable"],
                   closure: ["ongoing", "yes", "no"],
                   feedback: [
                     "None",
@@ -1503,6 +1512,10 @@ export default function Home() {
               {card(
                 {
                   ...draft,
+                  // Required selects guarantee answers before the preview is shown.
+                  promised: draft.promised || "no",
+                  onTime:
+                    draft.promised === "no" ? "not-applicable" : draft.onTime || "not-applicable",
                   rounds: shareRounds ? p.rounds : [],
                   company: p.company,
                   coordinator: p.coordinator,
