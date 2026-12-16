@@ -2988,3 +2988,29 @@ textarea::placeholder {
 .seg8 button {
   cursor: pointer;
 }
+
+/* "Did they reply?" check-ins at the top of the tracker. */
+.checkins {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.checkin {
+  border: 1px solid #ecd9bf;
+  background: #fdf8f1;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.checkin p {
+  margin: 0 0 10px;
+}
+.checkin .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.checkin-done {
+  border-color: #d9d0f3;
+  background: #f6f3fd;
+}
