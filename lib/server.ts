@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { ExperienceReview, Interview, Session } from "./types";
 import { identify } from "./auth";
+import { COMPANY_MIN, NAMED_MIN, companyStats, redactNamedPeople } from "./levels";
 import {
   ApiError,
   enumField,
@@ -257,24 +258,47 @@ export async function deleteProcess(request: Request, id: string): Promise<Respo
   return json({ ok: true });
 }
 
+/** One genuine contribution unlocks detailed reviews: a visible recruiter review or an approved manager review. */
 async function contributed(owner?: string) {
   if (!owner) return false;
   return Boolean(
     await database()
-      .prepare("SELECT 1 FROM reviews WHERE owner_id = ? AND hidden = 0 LIMIT 1")
-      .bind(owner)
+      .prepare(
+        "SELECT 1 FROM reviews WHERE owner_id = ? AND hidden = 0 UNION ALL SELECT 1 FROM manager_reviews WHERE owner = ? AND status = 'approved' LIMIT 1",
+      )
+      .bind(owner, owner)
       .first(),
   );
 }
 export async function listReviews(request: Request): Promise<Response> {
   const viewer = (await session(request)).userId;
   if (!(await contributed(viewer))) return json({ unlocked: false, reviews: [] });
+  // Thresholds are counted over every visible review, then the newest 300 are returned.
   const result = await database()
     .prepare(
-      "SELECT id, owner_id, process_id, payload, created_at, updated_at FROM reviews WHERE hidden = 0 ORDER BY created_at DESC LIMIT 300",
+      "SELECT id, owner_id, process_id, payload, created_at, updated_at FROM reviews WHERE hidden = 0 ORDER BY created_at DESC",
     )
     .all<StoredRow>();
-  return json({ unlocked: true, reviews: result.results.map((row) => review(row, viewer)) });
+  const reviews = redactNamedPeople(
+    result.results.map((row) => ({ owner: row.owner_id, review: review(row, viewer) })),
+    viewer,
+  ).slice(0, 300);
+  return json({ unlocked: true, namedMinimum: NAMED_MIN, reviews });
+}
+
+/** Company-level hiring scores. Public, so a visitor gets value before contributing. */
+export async function companies(): Promise<Response> {
+  const result = await database()
+    .prepare(
+      "SELECT id, owner_id, process_id, payload, created_at, updated_at FROM reviews WHERE hidden = 0",
+    )
+    .all<StoredRow>();
+  return json({
+    minimum: COMPANY_MIN,
+    companies: companyStats(
+      result.results.map((row) => ({ owner: row.owner_id, review: review(row) })),
+    ),
+  });
 }
 export async function createReview(request: Request): Promise<Response> {
   const owner = await user(request);
@@ -515,7 +539,7 @@ export async function managers(request: Request) {
             .filter(
               (r) =>
                 (r.status === "approved" || r.status === "flagged") &&
-                (counts.get(r.profile) || 0) >= 3,
+                (counts.get(r.profile) || 0) >= NAMED_MIN,
             )
             .map(shared),
       mine: rows

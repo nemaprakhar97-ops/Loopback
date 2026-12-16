@@ -14,6 +14,7 @@ for (const [input, output] of [
   ["lib/types.ts", "types.mjs"],
   ["lib/backend/validation.ts", "backend/validation.mjs"],
   ["lib/auth.ts", "auth.mjs"],
+  ["lib/levels.ts", "levels.mjs"],
   ["lib/server.ts", "server.mjs"],
 ]) {
   const source = await readFile(resolve(root, input), "utf8");
@@ -300,9 +301,17 @@ await call(
   }),
   interviewRecord.id,
 );
-const snapshot = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
-snapshot.reviews = snapshot.reviews.filter((x) => !x.mine);
-assert.equal(snapshot.reviews[0].coordinator, entry.coordinator);
+// Below the named-person threshold, other readers see the review without the recruiter's name.
+const snapshotForOthers = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
+const othersView = snapshotForOthers.reviews.filter((x) => !x.mine)[0];
+assert.equal(othersView.coordinator, "");
+assert.equal(othersView.linkedinUrl, "");
+assert.equal(othersView.namesHidden, true);
+assert.equal(snapshotForOthers.namedMinimum, 5);
+checks += 4;
+// The author always sees their own snapshot in full, unaffected by later journal edits.
+const snapshot = await call("listReviews", request("/api/reviews"));
+assert.equal(snapshot.reviews.filter((x) => x.mine)[0].coordinator, entry.coordinator);
 checks++;
 await call(
   "updateReview",
@@ -328,9 +337,8 @@ await call(
   }),
   review.id,
 );
-const refreshed = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
-refreshed.reviews = refreshed.reviews.filter((x) => !x.mine);
-assert.equal(refreshed.reviews[0].coordinator, "New private coordinator");
+const refreshed = await call("listReviews", request("/api/reviews"));
+assert.equal(refreshed.reviews.filter((x) => x.mine)[0].coordinator, "New private coordinator");
 checks++;
 
 await call("deleteProcess", request("/api/processes", "DELETE", undefined, "b"), other.process.id);
@@ -405,12 +413,13 @@ const entryM = {
 };
 await m(null, entryM, 401);
 await m("a", { ...entryM, direct: false }, 400);
-for (const actor of ["a", "b", "c"]) await m(actor, entryM);
+const managerActors = ["a", "b", "c", "e", "f"];
+for (const actor of managerActors) await m(actor, entryM);
 await m("a", entryM, 409);
 const second = request("/api/managers", "POST", entryM, "alias", { email: "A@example.test" });
 await call("managers", second, undefined, 409);
 const queue = (await m("mod")).queue;
-assert.equal(queue.length, 3);
+assert.equal(queue.length, 5);
 assert.ok(queue.every((r) => r.similar));
 await m("b", { action: "approve", id: queue[0].id }, 403);
 for (const item of queue) {
@@ -419,7 +428,10 @@ for (const item of queue) {
 }
 assert.equal((await m(null)).reviews.length, 0);
 assert.equal((await m("a")).mine.length, 1);
-assert.equal((await m("a")).reviews.length, 0);
+// An approved manager review is a genuine contribution, so it unlocks manager reviews too.
+assert.equal((await m("a")).unlocked, true);
+assert.equal((await m("a")).reviews.length, 5);
+checks += 2;
 const contributor = await call(
   "createProcess",
   request("/api/processes", "POST", entry, "d"),
@@ -433,7 +445,7 @@ const shared = await call(
   201,
 );
 const pub = await m("d");
-assert.equal(pub.reviews.length, 3);
+assert.equal(pub.reviews.length, 5);
 assert.ok(!JSON.stringify(pub).includes("synthetic-user"));
 assert.equal(pub.queue.length, 0);
 await m("a", { action: "remove", id: (await m("a")).mine[0].id });
@@ -562,6 +574,126 @@ checks += 7;
     "Usually",
   ]);
   checks += 13;
+}
+
+// Review levels: company scores are public; named people appear only after 5 independent reviewers.
+{
+  const company = "Threshold Labs";
+  const process = {
+    ...entry,
+    company,
+    coordinator: "Threshold Recruiter",
+    linkedinUrl: "",
+    agency: "",
+    stage: "No reply",
+    rounds: [
+      {
+        kind: "Technical",
+        result: "No response",
+        feedback: "Requested, no reply",
+        minutes: 45,
+        people: [
+          {
+            name: "Threshold Interviewer",
+            rating: 2,
+            conduct: "Dismissive",
+            balance: "Late hours expected",
+          },
+        ],
+      },
+    ],
+  };
+  const reviewers = ["t1", "t2", "t3", "t4", "t5"];
+  const before = await call("companies", request("/api/companies", "GET", undefined, null));
+  assert.ok(!before.companies.some((c) => c.company === company));
+  checks++;
+  for (const [i, actor] of reviewers.entries()) {
+    const created = await call(
+      "createProcess",
+      request("/api/processes", "POST", process, actor),
+      undefined,
+      201,
+    );
+    await call(
+      "createReview",
+      request(
+        "/api/reviews",
+        "POST",
+        {
+          ...reviewDraft,
+          processId: created.process.id,
+          closure: "no",
+          shareRounds: true,
+          rating: 2,
+        },
+        actor,
+      ),
+      undefined,
+      201,
+    );
+    const feed = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
+    const other = feed.reviews.find((r) => r.company === company && !r.mine);
+    const shown = i + 1 >= 5;
+    assert.equal(other.coordinator, shown ? "Threshold Recruiter" : "");
+    assert.equal(other.rounds[0].people[0].name, shown ? "Threshold Interviewer" : "");
+    assert.equal(Boolean(other.namesHidden), !shown);
+    checks += 3;
+    // The company aggregate is public once 3 independent accounts contributed.
+    const pub = await call("companies", request("/api/companies", "GET", undefined, null));
+    const stats = pub.companies.find((c) => c.company === company);
+    assert.equal(Boolean(stats), i + 1 >= 3);
+    checks++;
+    if (stats) {
+      assert.equal(stats.contributors, i + 1);
+      assert.equal(stats.silenceRate, 1);
+      assert.equal(stats.decisionRate, 0);
+      const text = JSON.stringify(pub);
+      for (const leak of [
+        "Threshold Recruiter",
+        "Threshold Interviewer",
+        "synthetic-user",
+        "@example.test",
+      ])
+        assert.ok(!text.includes(leak), "company scores leaked " + leak);
+      checks += 7;
+    }
+  }
+  // A second review from the same account doesn't count as independent.
+  const again = await call(
+    "createProcess",
+    request("/api/processes", "POST", { ...process, coordinator: "Solo Recruiter" }, "t1"),
+    undefined,
+    201,
+  );
+  await call(
+    "createReview",
+    request("/api/reviews", "POST", { ...reviewDraft, processId: again.process.id }, "t1"),
+    undefined,
+    201,
+  );
+  const again2 = await call(
+    "createProcess",
+    request(
+      "/api/processes",
+      "POST",
+      { ...process, coordinator: "Solo Recruiter", role: "Second role" },
+      "t1",
+    ),
+    undefined,
+    201,
+  );
+  await call(
+    "createReview",
+    request("/api/reviews", "POST", { ...reviewDraft, processId: again2.process.id }, "t1"),
+    undefined,
+    201,
+  );
+  const solo = (
+    await call("listReviews", request("/api/reviews", "GET", undefined, "b"))
+  ).reviews.filter((r) => r.company === company && !r.mine && r.namesHidden);
+  assert.equal(solo.length, 2);
+  assert.ok(solo.every((r) => r.coordinator === ""));
+  checks += 2;
 }
 
 // Migration 0014 moves only ghosted records that were stored as "Interviewing".

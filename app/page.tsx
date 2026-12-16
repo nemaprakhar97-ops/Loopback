@@ -55,6 +55,7 @@ import {
 import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
 import Directory from "@/components/loopback/directory";
+import { companyStats, type CompanyStats } from "@/lib/levels";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
 import Founder from "@/components/loopback/founder";
@@ -232,6 +233,10 @@ export default function Home() {
   const [session, setSession] = useState<Session>({ signedIn: false, name: "Your workspace" });
   const [loading, setLoading] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
+  const [companies, setCompanies] = useState<{ minimum: number; companies: CompanyStats[] }>({
+    minimum: 3,
+    companies: [],
+  });
   const [shareRounds, includeRounds] = useState(false);
   const [afterSave, setAfterSave] = useState(false);
   function applyFeed(feed: { unlocked: boolean; reviews: ExperienceReview[] }) {
@@ -358,9 +363,11 @@ export default function Home() {
       const result = await Promise.allSettled([
         api<Session>("/api/session"),
         api<{ unlocked: boolean; reviews: ExperienceReview[] }>("/api/reviews"),
+        api<{ minimum: number; companies: CompanyStats[] }>("/api/companies"),
       ]);
       if (!live) return;
       if (result[1].status === "fulfilled") applyFeed(result[1].value);
+      if (result[2].status === "fulfilled") setCompanies(result[2].value);
       if (result[0].status === "fulfilled") {
         const who = result[0].value;
         setSession(who);
@@ -445,6 +452,10 @@ export default function Home() {
     (p) => p.interviewed === true || ["Interviewing", "Assignment", "Offer"].includes(p.stage),
   ).length;
   const allReviews = [...reviews, ...exampleReviews];
+  const exampleCompanies = companyStats(
+    exampleReviews.map((review) => ({ owner: review.id, review })),
+    1,
+  );
   const myReviewCount = (mode === "demo" ? exampleReviews : reviews).filter((r) => r.mine).length;
   const visibleRecords = records.filter(
     (p) =>
@@ -1217,7 +1228,8 @@ export default function Home() {
               </div>
               {!loading && !unlocked && (
                 <div className="access-note">
-                  Share one interview review to unlock real profiles. Private entries and examples
+                  Company scores are open to everyone. Share one genuine interview or manager review
+                  to read the detailed reviews and named profiles. Private entries and examples
                   don’t count.{" "}
                   {!session.signedIn && (
                     <a href="/signin?return_to=%2F%23review" target="_top">
@@ -1233,6 +1245,10 @@ export default function Home() {
                   key={String(unlocked)}
                   data={unlocked ? reviews : exampleReviews}
                   demo={!unlocked}
+                  // Real company scores are open to everyone; examples fill in until there are any.
+                  companies={companies.companies.length ? companies.companies : exampleCompanies}
+                  companiesDemo={!companies.companies.length}
+                  companyMinimum={companies.minimum}
                   open={(title, items) => setProfile({ title, items })}
                 />
               )}
@@ -1561,6 +1577,14 @@ export default function Home() {
       {profile && (
         <Modal wide title={profile.title} onClose={() => setProfile(null)}>
           {profileReviews.map((r) => card(r))}
+          {!profileReviews.length && (
+            <div className="access-note">
+              {unlocked
+                ? "No written reviews to show here yet."
+                : "Share one genuine interview or manager review to read the detailed reviews behind these scores."}{" "}
+              {!unlocked && btn("Share an interview", contribute, "primary")}
+            </div>
+          )}
         </Modal>
       )}
       {reporting && (
