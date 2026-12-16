@@ -21,19 +21,11 @@ export default defineConfig(async () => {
       ...(managedLinux ? { allowedHosts: ["terminal.local"] } : {}),
       strictPort: true,
       fs: {
-        deny: [
-          ".env",
-          ".env.*",
-          "*.{crt,pem}",
-          "**/.git/**",
-          "**/.sites-runtime/**",
-        ],
+        deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.sites-runtime/**"],
       },
       watch: {
         ignored: ["**/.sites-runtime/**"],
-        ...(isCodexSeatbeltSandbox
-          ? { useFsEvents: false, usePolling: true }
-          : {}),
+        ...(isCodexSeatbeltSandbox ? { useFsEvents: false, usePolling: true } : {}),
       },
     },
     plugins: [
@@ -46,7 +38,13 @@ export default defineConfig(async () => {
         config: {
           main: "./worker/index.ts",
           compatibility_flags: ["nodejs_compat"],
-          d1_databases: [{ binding: "DB", database_name: "loopback-local", database_id: "00000000-0000-4000-8000-000000000000" }],
+          d1_databases: [
+            {
+              binding: "DB",
+              database_name: "loopback-local",
+              database_id: "00000000-0000-4000-8000-000000000000",
+            },
+          ],
         },
       }),
     ],

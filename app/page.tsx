@@ -1,195 +1,1601 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, BriefcaseBusiness, CalendarDays, Check, CircleCheck, Clock3, Columns3, Download, ExternalLink, FileText, Flag, Info, List, LockKeyhole, Menu, MessageCircle, MessagesSquare, MoreHorizontal, NotebookPen, Pencil, Plus, Search, Sparkles, Star, Trash2, Upload, Users, X } from "lucide-react";
-import { CHANNELS, CLOSED_STAGES, STAGES, type ExperienceReview, type Interview, type Session, type Stage } from "@/lib/types";
-import { CSV_FIELDS, csvText, dateAt, dueText, emptyInterview, initials, makeExampleReviews, makeExamples, parseCsv, personKey, prettyDate } from "@/components/loopback/data";
-import Analytics,{sources} from "@/components/loopback/analytics";
+import {
+  Activity,
+  BriefcaseBusiness,
+  CalendarDays,
+  Check,
+  CircleCheck,
+  Clock3,
+  Columns3,
+  Download,
+  ExternalLink,
+  FileText,
+  Flag,
+  Info,
+  List,
+  LockKeyhole,
+  Menu,
+  MessageCircle,
+  MessagesSquare,
+  MoreHorizontal,
+  NotebookPen,
+  Pencil,
+  Plus,
+  Search,
+  Sparkles,
+  Star,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  CHANNELS,
+  CLOSED_STAGES,
+  STAGES,
+  type ExperienceReview,
+  type Interview,
+  type Session,
+  type Stage,
+} from "@/lib/types";
+import {
+  CSV_FIELDS,
+  csvText,
+  dateAt,
+  dueText,
+  emptyInterview,
+  initials,
+  makeExampleReviews,
+  makeExamples,
+  parseCsv,
+  personKey,
+  prettyDate,
+} from "@/components/loopback/data";
+import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
-import Directory from "@/components/loopback/directory"
-import Entry,{RoundSummary,blankRound} from "@/components/loopback/rounds"
-import {estimate} from "@/lib/types"
-import Founder from "@/components/loopback/founder"
-function track(detail:string){window.dispatchEvent(new CustomEvent("loopback-action",{detail}))}
+import Directory from "@/components/loopback/directory";
+import Entry, { RoundSummary, blankRound } from "@/components/loopback/rounds";
+import { estimate } from "@/lib/types";
+import Founder from "@/components/loopback/founder";
+function track(detail: string) {
+  window.dispatchEvent(new CustomEvent("loopback-action", { detail }));
+}
 type View = "founder" | "home" | "analytics" | "journal" | "community" | "about" | "moderation";
-type Draft = { rating: number; promised: "yes" | "no"; onTime: "yes" | "no" | "not-applicable"; closure: "yes" | "no" | "ongoing"; feedback: ExperienceReview["feedback"]; title: string; comment: string; period: string };
-type Profile = {title:string;items:ExperienceReview[]};
-type Report = { id: string; reviewId: string; reason: string; status: string; createdAt: string; review?: ExperienceReview };
+type Draft = {
+  rating: number;
+  promised: "yes" | "no";
+  onTime: "yes" | "no" | "not-applicable";
+  closure: "yes" | "no" | "ongoing";
+  feedback: ExperienceReview["feedback"];
+  title: string;
+  comment: string;
+  period: string;
+};
+type Profile = { title: string; items: ExperienceReview[] };
+type Report = {
+  id: string;
+  reviewId: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  review?: ExperienceReview;
+};
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
- const response = await fetch(path, { ...options, headers: { "Content-Type": "application/json", ...options.headers }, cache: "no-store" });
- const data = await response.json().catch(() => ({}));
- if (!response.ok) throw new Error((data as {error?:string})?.error || "Something went wrong. Please try again.");
- return data as T;
+  const response = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...options.headers },
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new Error(
+      (data as { error?: string })?.error || "Something went wrong. Please try again.",
+    );
+  return data as T;
 }
-function StageBadge({ stage }: { stage: Stage }) { return <span className={`stage-badge stage-${stage.toLowerCase()}`}><span />{stage}</span>; }
-function Stars({ value }: { value: number }) { return <span className="stars" aria-label={`${value} out of 5 for communication`}>{[1,2,3,4,5].map(n => <Star key={n} size={14} fill={n <= value ? "currentColor" : "none"} className={n > value ? "empty-star" : ""} />)}</span>; }
-function Modal({ title, subtitle, children, footer, onClose, wide = false }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode; onClose: () => void; wide?: boolean }) {
- const ref = useRef<HTMLDivElement>(null); const closeRef = useRef(onClose); closeRef.current = onClose;
- useEffect(() => {
-  const previous = document.activeElement as HTMLElement | null; const old = document.body.style.overflow; document.body.style.overflow = "hidden";
-  const timer = window.setTimeout(() => ref.current?.querySelector<HTMLElement>("input,select,textarea,button,a[href]")?.focus(), 30);
-  function key(e: KeyboardEvent) {
-   if(e.key === "Escape") { e.preventDefault(); closeRef.current(); }
-   if(e.key !== "Tab") return;
-   const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]') || []).filter(el => el.offsetParent !== null);
-   if(!items.length) return;
-   if(e.shiftKey && document.activeElement === items[0]) { e.preventDefault(); items[items.length-1].focus(); }
-   else if(!e.shiftKey && document.activeElement === items[items.length-1]) { e.preventDefault(); items[0].focus(); }
-  }
-  document.addEventListener("keydown",key); return () => { clearTimeout(timer); document.body.style.overflow = old; document.removeEventListener("keydown",key); previous?.focus(); };
- },[]);
- return <div className="modal-backdrop" onMouseDown={e => { if(e.target === e.currentTarget) onClose(); }}><div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby="dialog-title" ref={ref}><header className="modal-header"><div><h2 id="dialog-title">{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" onClick={onClose} aria-label="Close dialog"><X size={20}/></button></header><div className="modal-body">{children}</div>{footer && <footer className="modal-footer">{footer}</footer>}</div></div>;
+function StageBadge({ stage }: { stage: Stage }) {
+  return (
+    <span className={`stage-badge stage-${stage.toLowerCase()}`}>
+      <span />
+      {stage}
+    </span>
+  );
 }
-function Field({ label, children, help, full = false }: { label: string; children: ReactNode; help?: string; full?: boolean }) { return <label className={`form-field ${full ? "full" : ""}`}><span className="field-label">{label}</span>{children}{help && <span className="field-help">{help}</span>}</label>; }
+function Stars({ value }: { value: number }) {
+  return (
+    <span className="stars" aria-label={`${value} out of 5 for communication`}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <Star
+          key={n}
+          size={14}
+          fill={n <= value ? "currentColor" : "none"}
+          className={n > value ? "empty-star" : ""}
+        />
+      ))}
+    </span>
+  );
+}
+function Modal({
+  title,
+  subtitle,
+  children,
+  footer,
+  onClose,
+  wide = false,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  onClose: () => void;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const old = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const timer = window.setTimeout(
+      () =>
+        ref.current?.querySelector<HTMLElement>("input,select,textarea,button,a[href]")?.focus(),
+      30,
+    );
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeRef.current();
+      }
+      if (e.key !== "Tab") return;
+      const items = Array.from(
+        ref.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',
+        ) || [],
+      ).filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      if (e.shiftKey && document.activeElement === items[0]) {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      } else if (!e.shiftKey && document.activeElement === items[items.length - 1]) {
+        e.preventDefault();
+        items[0].focus();
+      }
+    }
+    document.addEventListener("keydown", key);
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = old;
+      document.removeEventListener("keydown", key);
+      previous?.focus();
+    };
+  }, []);
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className={`modal ${wide ? "wide" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dialog-title"
+        ref={ref}
+      >
+        <header className="modal-header">
+          <div>
+            <h2 id="dialog-title">{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Close dialog">
+            <X size={20} />
+          </button>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-footer">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+function Field({
+  label,
+  children,
+  help,
+  full = false,
+}: {
+  label: string;
+  children: ReactNode;
+  help?: string;
+  full?: boolean;
+}) {
+  return (
+    <label className={`form-field ${full ? "full" : ""}`}>
+      <span className="field-label">{label}</span>
+      {children}
+      {help && <span className="field-help">{help}</span>}
+    </label>
+  );
+}
 
 export default function Home() {
- useEffect(()=>{if(!document.querySelector("script[src='/beta.js']")){const tag=document.createElement("script");tag.src="/beta.js";document.body.appendChild(tag)}},[])
- const [view,setView] = useState<View>("home");
- const [session,setSession] = useState<Session>({signedIn:false,name:"Your workspace"});
- const [loading,setLoading] = useState(true);
- const [unlocked,setUnlocked]=useState(false)
- const [shareRounds,includeRounds]=useState(false)
- const [afterSave,setAfterSave]=useState(false)
- function applyFeed(feed:{unlocked:boolean;reviews:ExperienceReview[]}){setUnlocked(feed.unlocked);setReviews(feed.reviews);setProfile(null)}
- async function reloadFeed(){
-   applyFeed({unlocked:false,reviews:[]})
-   try{applyFeed(await api<{unlocked:boolean;reviews:ExperienceReview[]}>("/api/reviews"))}
-   catch{notify("Refresh to see the latest community access.",true)}
- }
- function contribute(){switchMode("real");setChooseReview(true)}
- const [processes,setProcesses] = useState<Interview[]>([]); const [reviews,setReviews] = useState<ExperienceReview[]>([]);
- const [examples,setExamples] = useState<Interview[]>([]); const [exampleReviews,setExampleReviews] = useState<ExperienceReview[]>([]);
- const [mode,setMode] = useState<"demo"|"real">("demo");
- const [search,setSearch] = useState(""); const [stageFilter,setStageFilter] = useState("All stages"); const [layout,setLayout] = useState<"table"|"board">("table");
- 
- const [mobileOpen,setMobileOpen] = useState(false); const [toast,setToast] = useState<{text:string;error?:boolean}|null>(null);
- const [editor,setEditor] = useState<Interview|null>(null); const [editingExisting,setEditingExisting] = useState(false);
- const [selectedId,setSelectedId] = useState<string|null>(null); const [detailTab,setDetailTab] = useState<"timeline"|"notes">("timeline");
- const [newUpdate,setNewUpdate] = useState({title:"",detail:"",date:dateAt(),nextUpdate:""}); const [showUpdate,setShowUpdate] = useState(false);
- const [reviewing,setReviewing] = useState<{process:Interview;existing?:ExperienceReview}|null>(null);
- const [draft,setDraft] = useState<Draft>({rating:0,promised:"yes",onTime:"yes",closure:"ongoing",feedback:"None",title:"",comment:"",period:dateAt().slice(0,7)});
- const [reviewStep,setReviewStep] = useState<"write"|"preview">("write"); const [consent,setConsent] = useState(false); const [chooseReview,setChooseReview] = useState(false);
- const [profile,setProfile] = useState<Profile|null>(null); const [reporting,setReporting] = useState<ExperienceReview|null>(null); const [reportReason,setReportReason] = useState("");
- const [deleteTarget,setDeleteTarget] = useState<{kind:"interview"|"review";id:string;demo:boolean;title:string}|null>(null);
- const [reports,setReports] = useState<Report[]>([]); const [busy,setBusy] = useState(false); const [formError,setFormError] = useState(""); const importRef = useRef<HTMLInputElement>(null);
- function notify(text:string,error=false) {setToast({text,error});}
- useEffect(() => {if(!toast)return; const t=setTimeout(()=>setToast(null),6500);return()=>clearTimeout(t);},[toast]);
- useEffect(() => {
-  let live=true;function route(){
- const hash=location.hash.slice(1)
- const next=hash==="review"?"journal":(["analytics","journal","community","about","founder"].includes(hash)?hash as View:"home")
- if(hash==="review"){switchMode("real");history.replaceState(null,"","/#journal")}
- setProfile(null);setView(next);setChooseReview(hash==="review");setSelectedId(null);window.scrollTo(0,0)
- if(hash==="prep")location.replace("/managers#prep")
-}
-route();window.addEventListener("hashchange",route);
-  function read<T>(key:string,fallback:T):T {try {const v=localStorage.getItem(key);return v?JSON.parse(v) as T:fallback;} catch{return fallback;}}
-  const demo=read<Interview[]>("loopback.examples.in.v3",makeExamples()); const stories=read<ExperienceReview[]>("loopback.example-reviews.in.v3",makeExampleReviews());
-  setExamples(Array.isArray(demo)?demo.map(x=>({...makeExamples().find(e=>e.id===x.id),...x})):makeExamples());setExampleReviews(Array.isArray(stories)?stories:makeExampleReviews());
-  if(read<string>("loopback.mode.v1","demo")==="real")setMode("real");
-  async function load(){
-   const result=await Promise.allSettled([api<Session>("/api/session"),api<{unlocked:boolean;reviews:ExperienceReview[]}>("/api/reviews")]);if(!live)return;
-   if(result[1].status==="fulfilled")applyFeed(result[1].value);
-   if(result[0].status==="fulfilled"){
-    const who=result[0].value;setSession(who);
-    if(who.signedIn)try{const data=await api<{processes:Interview[]}>("/api/processes");if(!live)return;setProcesses(data.processes);if(data.processes.length)setMode("real");}catch(e){notify((e as Error).message,true);}
-   }else notify("The example workspace is available. Your saved journal could not be loaded yet.",true);
-   if(live)setLoading(false);
-  }void load();return()=>{live=false;window.removeEventListener("hashchange",route);};
- },[]);
- function persistExamples(next:Interview[]){setExamples(next);try{localStorage.setItem("loopback.examples.in.v3",JSON.stringify(next));}catch{notify("Example changes could not be saved in this browser.",true);}}
- function persistExampleReviews(next:ExperienceReview[]){setExampleReviews(next);try{localStorage.setItem("loopback.example-reviews.in.v3",JSON.stringify(next));}catch{notify("Example changes could not be saved in this browser.",true);}}
- function switchMode(next:"demo"|"real"){setMode(next);setSelectedId(null);try{localStorage.setItem("loopback.mode.v1",JSON.stringify(next));}catch{}}
- function navigate(next:View){if(next!=="moderation")history.pushState(null,"","/#"+next);window.dispatchEvent(new Event("loopback-view"));setView(next);window.scrollTo(0,0);setMobileOpen(false);setSelectedId(null);if(next==="moderation")void loadReports();}
- async function loadReports(){try{setReports((await api<{reports:Report[]}>("/api/reports")).reports);}catch(e){notify((e as Error).message,true);}}
- async function moderate(id:string,action:"dismiss"|"hide"){setBusy(true);try{await api(`/api/reports/${id}`,{method:"PATCH",body:JSON.stringify({action})});setReports(p=>p.filter(r=>r.id!==id));await reloadFeed();notify(action==="hide"?"Review hidden from Community.":"Report dismissed.");}catch(e){notify((e as Error).message,true);}finally{setBusy(false);}}
- const records=mode==="demo"?examples:processes;
- const active=records.filter(p=>!CLOSED_STAGES.includes(p.stage));const due=active.filter(p=>p.nextUpdate&&p.nextUpdate<=dateAt());
- const interviewCount=records.filter(p=>["Interviewing","Assignment","Offer","Rejected"].includes(p.stage)).length;
- const allReviews=[...reviews,...exampleReviews];const myReviewCount=(mode==="demo"?exampleReviews:reviews).filter(r=>r.mine).length;
- const visibleRecords=records.filter(p=>(stageFilter==="All stages"||p.stage===stageFilter)&&`${p.company} ${p.role} ${p.coordinator} ${p.agency}`.toLowerCase().includes(search.toLowerCase()));
- const nextUpdates=active.filter(p=>p.nextUpdate).sort((a,b)=>a.nextUpdate.localeCompare(b.nextUpdate)).slice(0,4);
- const selected=records.find(p=>p.id===selectedId);
- const profileReviews=profile?.items||[]
- function openEditor(interview?:Interview,forReview=false){setAfterSave(forReview);setFormError("");setEditingExisting(!!interview);setEditor(interview?{...interview,events:[...interview.events]}:{...emptyInterview(),stage:"Interviewing",quick:false,rounds:[blankRound()]});setSelectedId(null);}
- async function saveInterview(e:FormEvent){e.preventDefault();if(!editor)return;setBusy(true);setFormError("");try{
-  if(!editor.company.trim()||!editor.role.trim())throw new Error("Add a company and role to continue.");
-  if(editor.linkedinUrl&&!/^https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/in\/[a-z0-9_%\-]+\/?(?:\?.*)?$/i.test(editor.linkedinUrl))throw new Error("Use a LinkedIn profile URL such as https://www.linkedin.com/in/name/.");
-  if(editor.stage==="Interviewing"||editor.rounds?.length)editor.interviewed=true;if(editor.stage==="Offer")editor.offered=true;
-  if(editingExisting&&editor.isDemo){persistExamples(examples.map(p=>p.id===editor.id?editor:p));track("demo_edited");notify("Example interview updated in this browser.");}
-  else{if(!session.signedIn)throw new Error("Sign in to save your private journal.");const {process}=await api<{process:Interview}>(editingExisting?`/api/processes/${editor.id}`:"/api/processes",{method:editingExisting?"PATCH":"POST",body:JSON.stringify(editor)});setProcesses(prev=>editingExisting?prev.map(p=>p.id===process.id?process:p):[process,...prev]);if(!editingExisting){track("interview_saved");track(editor.quick?"quick_saved":"detailed_saved")}switchMode("real");if(afterSave){setAfterSave(false);startReview(process)}else notify(editingExisting?"Interview updated.":"Interview added to your private journal.");}
-  setEditor(null);
- }catch(error){setFormError((error as Error).message);}finally{setBusy(false);}}
- async function addUpdate(e:FormEvent){e.preventDefault();if(!selected)return;setBusy(true);setFormError("");const updated={...selected,lastContact:newUpdate.date,nextUpdate:newUpdate.nextUpdate||selected.nextUpdate,events:[...selected.events,{id:crypto.randomUUID(),date:newUpdate.date,title:newUpdate.title,detail:newUpdate.detail}]};try{
-  if(selected.isDemo)persistExamples(examples.map(p=>p.id===selected.id?updated:p));else{const {process}=await api<{process:Interview}>(`/api/processes/${selected.id}`,{method:"PATCH",body:JSON.stringify(updated)});setProcesses(prev=>prev.map(p=>p.id===process.id?process:p));}
-  setShowUpdate(false);setNewUpdate({title:"",detail:"",date:dateAt(),nextUpdate:""});notify("Update added to the private timeline.");
- }catch(error){setFormError((error as Error).message);}finally{setBusy(false);}}
- function startReview(process:Interview,existing?:ExperienceReview){const found=existing||allReviews.find(r=>r.processId===process.id&&r.mine);includeRounds(false);setReviewing({process,existing:found});setChooseReview(false);setSelectedId(null);setProfile(null);setFormError("");setReviewStep("write");setConsent(false);setDraft(found?{rating:found.rating,promised:found.promised,onTime:found.onTime,closure:found.closure,feedback:found.feedback,title:found.title,comment:found.comment,period:found.period}:{rating:process.hrRating||0,promised:"no",onTime:"not-applicable",closure:process.result==="No response"?"no":CLOSED_STAGES.includes(process.stage)?"yes":"ongoing",feedback:process.quality==="Actionable"?"Actionable":process.quality==="Generic"?"Generic":process.quality==="Not requested"?"Not requested":process.quality==="Requested, no reply"?"Requested, no reply":process.quality==="Unclear or contradictory"?"Unclear":process.quality==="Did not reflect the discussion"?"Disputed":"None",title:"",comment:"",period:(process.lastContact||process.appliedDate||dateAt()).slice(0,7)});}
- function previewReview(e:FormEvent){e.preventDefault();setFormError("");if(!draft.rating){setFormError("Choose a communication rating before continuing.");return;}if(draft.comment.trim().length<20){setFormError("Describe your experience in at least 20 characters.");return;}setReviewStep("preview");}
- async function publishReview(){if(!reviewing||!consent)return;setBusy(true);setFormError("");try{const p=reviewing.process;
-  if(p.isDemo){const story:ExperienceReview={...draft,rounds:shareRounds?p.rounds:[],id:reviewing.existing?.id||`demo-review-${crypto.randomUUID()}`,processId:p.id,company:p.company,role:p.role,coordinator:p.coordinator||"Coordinator not named",linkedinUrl:p.linkedinUrl,agency:p.agency,channel:p.channel,outcome:p.stage,onTime:draft.promised==="no"?"not-applicable":draft.onTime,isDemo:true,evidence:"Self-reported",createdAt:reviewing.existing?.createdAt||new Date().toISOString(),mine:true};persistExampleReviews([story,...exampleReviews.filter(r=>r.id!==story.id)]);notify("Example review saved in this browser. It remains clearly marked as fictional.");}
-  else{const {review}=await api<{review:ExperienceReview}>(reviewing.existing?`/api/reviews/${reviewing.existing.id}`:"/api/reviews",{method:reviewing.existing?"PATCH":"POST",body:JSON.stringify({...draft,shareRounds,processId:p.id})});if(!reviewing.existing)track("recruiter_shared");await reloadFeed();notify("Review shared. Recruiter and manager reviews are unlocked.");}
-  setReviewing(null);navigate("community");
- }catch(error){setFormError((error as Error).message);}finally{setBusy(false);}}
- async function removeTarget(){if(!deleteTarget)return;setBusy(true);setFormError("");try{
-  if(deleteTarget.kind==="interview"){if(deleteTarget.demo){persistExamples(examples.filter(p=>p.id!==deleteTarget.id));persistExampleReviews(exampleReviews.filter(r=>!(r.processId===deleteTarget.id&&r.mine)));}else{await api(`/api/processes/${deleteTarget.id}`,{method:"DELETE"});setProcesses(prev=>prev.filter(p=>p.id!==deleteTarget.id));await reloadFeed();}setSelectedId(null);notify("Interview deleted.");}
-  else{if(deleteTarget.demo)persistExampleReviews(exampleReviews.filter(r=>r.id!==deleteTarget.id));else{await api(`/api/reviews/${deleteTarget.id}`,{method:"DELETE"});await reloadFeed();}notify("Review removed.");}setDeleteTarget(null);
- }catch(error){setFormError((error as Error).message);}finally{setBusy(false);}}
- async function reportReview(e:FormEvent){e.preventDefault();if(!reporting)return;setBusy(true);setFormError("");try{if(reporting.isDemo){localStorage.setItem(`loopback.example-report.${reporting.id}`,reportReason);notify("Example report saved in this browser. No real person is involved.");}else{await api("/api/reports",{method:"POST",body:JSON.stringify({reviewId:reporting.id,reason:reportReason})});notify("Report recorded for review.");}setReporting(null);setReportReason("");}catch(error){setFormError((error as Error).message);}finally{setBusy(false);}}
- function downloadCsv(template=false){const url=URL.createObjectURL(new Blob([csvText(template?[]:records)],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=template?"loopback-import-template.csv":`loopback-${mode==="demo"?"examples":"interviews"}-${dateAt()}.csv`;a.click();URL.revokeObjectURL(url);notify(template?"CSV template downloaded.":"Interview CSV downloaded, including your private notes.");}
- async function importCsv(file:File){setBusy(true);let imported=0;try{
-  if(!session.signedIn)throw new Error("Sign in to import interviews into your private journal.");if(file.size>512000)throw new Error("Choose a CSV smaller than 500 KB.");
-  const rows=parseCsv((await file.text()).replace(/^\uFEFF/,""));if(rows.length<2)throw new Error("Add a header row and at least one interview.");if(rows.length>51)throw new Error("Import up to 50 interviews at a time.");
-  const headers=rows[0].map(h=>h.trim().toLowerCase().replace(/[\s_-]/g,""));if(!headers.includes("company")||!headers.includes("role"))throw new Error("The CSV needs company and role columns. Download the template for the format.");
-  const pending=rows.slice(1).map((row,i)=>{const item=emptyInterview();for(const key of CSV_FIELDS){const n=headers.indexOf(key.toLowerCase());if(n>=0)(item as unknown as Record<string,unknown>)[key]=(row[n]||"").trim();}if(!item.company||!item.role)throw new Error(`Row ${i+2} needs a company and role.`);if(!STAGES.includes(item.stage))throw new Error(`Row ${i+2}: choose a tracker stage.`);if(!CHANNELS.includes(item.channel))throw new Error(`Row ${i+2}: choose a supported communication channel.`);for(const key of ["appliedDate","lastContact","nextUpdate"] as const)if(item[key]&&!/^\d{4}-\d{2}-\d{2}$/.test(item[key]))throw new Error(`Row ${i+2}: dates must use YYYY-MM-DD.`);return item;});
-  for(const item of pending){const {process}=await api<{process:Interview}>("/api/processes",{method:"POST",body:JSON.stringify(item)});setProcesses(prev=>[process,...prev]);imported++;}track("csv_imported");switchMode("real");notify(`${imported} interview${imported===1?"":"s"} imported.`);
- }catch(error){if(imported)switchMode("real");notify(`${imported?`${imported} imported before stopping. `:""}${(error as Error).message}`,true);}finally{setBusy(false);if(importRef.current)importRef.current.value="";}}
+  useEffect(() => {
+    if (!document.querySelector("script[src='/beta.js']")) {
+      const tag = document.createElement("script");
+      tag.src = "/beta.js";
+      document.body.appendChild(tag);
+    }
+  }, []);
+  const [view, setView] = useState<View>("home");
+  const [session, setSession] = useState<Session>({ signedIn: false, name: "Your workspace" });
+  const [loading, setLoading] = useState(true);
+  const [unlocked, setUnlocked] = useState(false);
+  const [shareRounds, includeRounds] = useState(false);
+  const [afterSave, setAfterSave] = useState(false);
+  function applyFeed(feed: { unlocked: boolean; reviews: ExperienceReview[] }) {
+    setUnlocked(feed.unlocked);
+    setReviews(feed.reviews);
+    setProfile(null);
+  }
+  async function reloadFeed() {
+    applyFeed({ unlocked: false, reviews: [] });
+    try {
+      applyFeed(await api<{ unlocked: boolean; reviews: ExperienceReview[] }>("/api/reviews"));
+    } catch {
+      notify("Refresh to see the latest community access.", true);
+    }
+  }
+  function contribute() {
+    switchMode("real");
+    setChooseReview(true);
+  }
+  const [processes, setProcesses] = useState<Interview[]>([]);
+  const [reviews, setReviews] = useState<ExperienceReview[]>([]);
+  const [examples, setExamples] = useState<Interview[]>([]);
+  const [exampleReviews, setExampleReviews] = useState<ExperienceReview[]>([]);
+  const [mode, setMode] = useState<"demo" | "real">("demo");
+  const [search, setSearch] = useState("");
+  const [stageFilter, setStageFilter] = useState("All stages");
+  const [layout, setLayout] = useState<"table" | "board">("table");
 
-const signin=<a className="button primary" href="/signin-with-chatgpt?return_to=%2F%23journal" target="_top" onClick={()=>switchMode("real")}>Sign in</a>
-const err=formError&&<p className="form-error">{formError}</p>
-const btn=(label:string,fn:()=>void,kind="secondary")=><button type="button" disabled={busy} className={"button "+kind} onClick={fn}>{label}</button>
-const options=(arr:readonly string[])=>arr.map(x=><option key={x}>{x}</option>)
-const detail=(p:Interview)=>{setSelectedId(p.id);setShowUpdate(false);setFormError("");setNewUpdate({title:"",detail:"",date:dateAt(),nextUpdate:""})}
-const p=reviewing?.process
-const card=(r:ExperienceReview,preview=false)=><article className="review-card" key={r.id}>
-<div className="review-card-top"><strong>{r.coordinator||"Hiring team"}</strong><Stars value={r.rating}/></div>
-<p className="review-meta">{r.company} · {r.role} · {r.period} · {r.channel} {r.agency&&" · "+r.agency}</p>
-{r.linkedinUrl&&<a className="subtle-link" target="_blank" rel="noreferrer" href={r.linkedinUrl}>{r.linkedinUrl}</a>}
-<span className="sample-pill">{r.isDemo?"Fictional example":"Self-reported"}</span>
-<h3 className="review-title">{r.title}</h3><p className="review-comment">{r.comment}</p>
-<div className="fact-grid">{[["Update promised",r.promised],["On time",r.promised==="no"?"N/A":r.onTime],["Closure",r.closure],["Feedback",r.feedback],["Stage",r.outcome]].map(([k,v])=><div className="fact-item" key={k}><small>{k}</small><div>{v}</div></div>)}</div>
-{!!r.rounds?.length&&<RoundSummary rounds={r.rounds}/>}{!preview&&<div className="actions">
-{r.mine?<>{btn("Edit",()=>{const entry=[...processes,...examples].find(x=>x.id===r.processId);if(entry)startReview(entry,r)})}{btn("Remove",()=>{setProfile(null);setDeleteTarget({kind:"review",id:r.id,demo:r.isDemo,title:r.title})})}</>:!r.isDemo&&btn("Report",()=>{setProfile(null);setReporting(r);setReportReason("");setFormError("")})}</div>}</article>
-const [targetTime,setTargetTime]=useState("")
-async function saveStats(x:Interview){
-try{if(x.isDemo) persistExamples(examples.map(r=>r.id===x.id?x:r))
-else{const result=await api<{process:Interview}>("/api/processes/"+x.id,{method:"PATCH",body:JSON.stringify({timeLog:x.timeLog,source:x.source,interviewed:x.interviewed,offered:x.offered})});setProcesses(prev=>prev.map(r=>r.id===x.id?result.process:r))}
-if(x.isDemo)track("demo_edited");else if((x.timeLog?.length||0)>(processes.find(r=>r.id===x.id)?.timeLog?.length||0))track("time_logged");notify("Analytics updated.")}catch(e){notify((e as Error).message,true)}}
-const bar=<><style>{cover.theme}</style><div dangerouslySetInnerHTML={{__html:cover.nav}}/></>
-if(view==="founder")return <>{bar}<main className="page-body" style={{maxWidth:1160}}>{loading?"Checking access…":session.isModerator?<Founder/>:session.signedIn?<p>Only the project moderator can open this dashboard.</p>:<><h1 className="page-heading">Founder dashboard</h1><p>Sign in with the moderator account to view activity and private feedback.</p><a className="button primary" target="_top" href="/signin-with-chatgpt?return_to=%2F%23founder">Sign in as moderator</a></>}</main></>
-if(view==="home")return <>{bar}<div onClick={async e=>{const b=e.target as HTMLElement;if(b.id!=="copyDraft")return;try{await navigator.clipboard.writeText(b.previousElementSibling?.textContent||"");track("draft_copied");b.textContent="Copied!"}catch{b.textContent="Select the message above to copy it"}}} dangerouslySetInnerHTML={{__html:cover.home}}/></>
-return <div className="app-shell">{bar}
-<datalist id="sources">{options(sources)}</datalist><main className="main-shell" style={{marginLeft:0}}><div className="page-body" style={{maxWidth:1230}}>
-<div className="actions" style={{justifyContent:"flex-end",marginBottom:18}}><a className="subtle-link" href="/#about">Why Loopback?</a>{session.isModerator&&<a className="button secondary" href="/#founder">Founder dashboard</a>}{session.isModerator&&btn("Reports",()=>navigate("moderation"))}{session.signedIn?<><span>{session.name}</span><a target="_top" href="/signout-with-chatgpt?return_to=/">Sign out</a></>:signin}</div>{view==="journal"?<>
-<div className="heading-row"><div className="heading-copy"><h1>My applications</h1><p>Track conversations, follow up and share your experience.</p><button className="subtle-link" onClick={()=>navigate("analytics")}>View time &amp; portal conversions</button></div>{btn("+ Add interview",()=>openEditor(),"primary")}</div>
-{mode==="demo"?<div className="hero-banner"><div className="hero-copy"><div className="eyebrow">Example workspace</div><h2>Try a fictional interview.</h2><p>Open a row to log an update or preview a review. Example edits stay in this browser.</p>{session.signedIn?btn("Start my journal",()=>switchMode("real")):signin}</div><div className="hero-visual">{["one","two","three"].map(n=><div key={n} className={"orbit orbit-"+n}><span className={"orbit-node node-"+n}/></div>)}</div></div>:btn("Explore examples",()=>switchMode("demo"),"ghost")}
-<div className="metric-grid">{[["Applications",records.length],["Active",active.length],["Follow-ups due",due.length],["Reviews shared",myReviewCount]].map(([name,n],i)=>{const Icon=[BriefcaseBusiness,Activity,Clock3,MessagesSquare][i];return <div key={name} className="metric-card"><div className="metric-icon"><Icon size={18}/></div><div className="metric-value">{n}</div><div className="metric-label">{name}</div></div>})}</div>
-<div className="workspace-grid"><section className="journal-panel"><div className="panel-header"><h2 className="panel-title">Interviews</h2><div className="tab-group">{(["table","board"] as const).map(v=><button key={v} className={"tab "+(v===layout?"active":"")} onClick={()=>setLayout(v)}>{v==="table"?<List/>:<Columns3/>}{v}</button>)}</div></div>
-<div className="toolbar"><label className="search-box"><Search size={17}/><input placeholder="Search interviews" value={search} onChange={e=>setSearch(e.target.value)}/></label><select aria-label="Filter by stage" className="filter-select" value={stageFilter} onChange={e=>setStageFilter(e.target.value)}>{options(["All stages",...STAGES])}</select></div>
-{!visibleRecords.length?<div className="empty-state">{loading?"Loading…":"No matching interviews."}</div>:layout==="table"?<div className="table-scroll"><table className="interview-table"><thead><tr>{["Company & role","Stage","Coordinator","Next update"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{visibleRecords.map((x,i)=><tr key={x.id} onClick={()=>detail(x)}><td><button className="company-cell"><span className={"company-logo tone-"+i%6}>{initials(x.company)}</span><span><span className="company-name">{x.company}</span><span className="role-text">{x.role}</span></span></button></td><td><StageBadge stage={x.stage}/>{x.result&&<div>{x.result}</div>}{!!x.rounds?.length&&<small>{x.rounds.length} rounds · ~{estimate(x)}m</small>}</td><td>{x.coordinator||"—"}</td><td className={due.includes(x)?"overdue":""}>{x.nextUpdate&&!CLOSED_STAGES.includes(x.stage)?prettyDate(x.nextUpdate):"—"}</td></tr>)}</tbody></table></div>:<div className="board-grid">{STAGES.map(s=>visibleRecords.some(x=>x.stage===s)&&<section key={s} className="board-column"><StageBadge stage={s}/>{visibleRecords.filter(x=>x.stage===s).map(x=><button className="board-card" key={x.id} onClick={()=>detail(x)}>{x.company} · {x.role}</button>)}</section>)}</div>}
-<div className="actions">{btn("Export CSV",()=>downloadCsv())}{btn("CSV template",()=>downloadCsv(true))}{session.signedIn&&btn("Import CSV",()=>importRef.current?.click())}<input hidden type="file" accept=".csv" ref={importRef} onChange={e=>{if(e.target.files?.[0])void importCsv(e.target.files[0])}}/></div></section>
-<aside className="side-stack"><div className="next-panel"><h2 className="panel-title">Next updates</h2>{nextUpdates.length?nextUpdates.map(x=><button className="next-item" key={x.id} onClick={()=>detail(x)}><b className="next-company">{x.company}</b><span className="next-date">{dueText(x.nextUpdate)}</span></button>):"No updates scheduled."}</div><div className="contribute-card"><a className="subtle-link" href="/managers#prep">Prepare for a manager interview</a><h3>How did it go?</h3><p>Help another candidate know what to expect.</p>{btn("Write a review",contribute)}</div></aside></div></>:view==="analytics"?<><Analytics initial={targetTime} demo={mode==="demo"} records={records} save={saveStats}/>{btn("Add interview",()=>openEditor())}</>:view==="community"?<><div className="heading-row"><div><div className="eyebrow">Before joining · Candidate experiences</div><h1 className="page-heading">Do they follow up?</h1><p>Check response times and feedback before investing hours in interviews.</p></div>{btn("Share an interview",contribute,"primary")}</div>
- {!loading&&!unlocked&&<div className="access-note">Share one interview review to unlock real profiles. Private entries and examples don’t count. {!session.signedIn&&<a href="/signin-with-chatgpt?return_to=%2F%23review" target="_top">Sign in to contribute</a>}</div>}
- {loading?"Loading reviews…":<Directory key={String(unlocked)} data={unlocked?reviews:exampleReviews} demo={!unlocked} open={(title,items)=>setProfile({title,items})}/>}</>:view==="about"?<><section className="about-hero"><div className="eyebrow">An independent project by Prakhar Nema</div><h1>What happens after the interview?</h1><p>A candidate can spend hours preparing, meet a team and still never hear how the process ended. Loopback gives candidates a record of the commitments made along the way.</p></section><div className="about-grid">{[["Track it privately","Log interviews from any source, including WhatsApp, referrals and job portals. Keep notes and follow-up dates in one place."],["Share on your terms","Preview a first-hand review. Rate communication separately from the hiring outcome and describe how useful the feedback was."],["Test the idea","A pilot with a job portal could measure how often candidates return, how many choose to contribute and whether reports help others decide where to interview."]].map(([a,b])=><section className="about-card" key={a}><h2>{a}</h2><p>{b}</p></section>)}</div>{btn("Explore the tracker",()=>navigate("journal"),"primary")}</>:<><h1>Reported reviews</h1>{!reports.length&&"No pending reports."}{reports.map(r=><section key={r.id}>{r.review&&card(r.review,true)}<p>{r.reason}</p>{btn("Dismiss",()=>moderate(r.id,"dismiss"))}{btn("Hide review",()=>moderate(r.id,"hide"))}</section>)}</>}
-</div></main>
-{editor&&<Modal wide title={editingExisting?"Edit interview":"Add interview"} onClose={()=>setEditor(null)}>{!session.signedIn&&!editor.isDemo?<><p>Sign in to save an interview in your private journal.</p>{signin}</>:<form onSubmit={saveInterview}><Entry p={editor} set={setEditor}/>{err}<button disabled={busy} className="button primary">{afterSave?"Save privately and review":"Save interview"}</button></form>}</Modal>}
-{selected&&<Modal title={selected.company} subtitle={selected.role+" · "+selected.stage} onClose={()=>setSelectedId(null)}><p>{selected.coordinator} · {selected.channel} · {selected.agency}</p><p>Next update {selected.nextUpdate||"unscheduled"}</p><a className="subtle-link" href={"/managers?q="+encodeURIComponent(selected.company)}>Look up managers at {selected.company}</a><div className="sum8">HR · {selected.hrRating?selected.hrRating+"/5":"Unrated"} · {selected.quality||"Feedback not recorded"} · {selected.result||selected.stage}<br/>~{estimate(selected)} minutes in this entry{selected.elapsedDays?" · "+selected.elapsedDays+" days elapsed":""}</div><RoundSummary privateView rounds={selected.rounds||[]}/>{selected.notes&&<div className="note-box">Private notes · {selected.notes}</div>}<h3>Timeline</h3>{selected.events.map(ev=><p key={ev.id}>{prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}</p>)}
-<div className="actions">{btn("Log time",()=>{setTargetTime(selected.id);navigate("analytics")})}{btn("Log update",()=>setShowUpdate(!showUpdate))}{btn("Edit",()=>openEditor(selected))}{btn("Review",()=>startReview(selected),"primary")}{btn("Delete",()=>{setSelectedId(null);setDeleteTarget({kind:"interview",demo:!!selected.isDemo,id:selected.id,title:selected.company})},"ghost")}</div>
-{showUpdate&&<form onSubmit={addUpdate}>{(["title","detail","date","nextUpdate"] as const).map(k=><Field key={k} label={k==="nextUpdate"?"Next update":k}><input className="input" required={k==="date"||k==="title"} type={k==="date"||k==="nextUpdate"?"date":"text"} value={newUpdate[k]} onChange={e=>setNewUpdate({...newUpdate,[k]:e.target.value})}/></Field>)}{err}<button className="button primary" disabled={busy}>Save update</button></form>}</Modal>}
-{chooseReview&&<Modal title="Choose an interview" onClose={()=>setChooseReview(false)} subtitle={mode==="demo"?"Example reviews stay in this browser. Start your journal to share a real experience.":"Choose a past or current interview. You’ll preview the review before sharing."}>{loading?<p>Loading your interviews…</p>:!session.signedIn&&mode==="real"?<a className="button primary" target="_top" href="/signin-with-chatgpt?return_to=%2F%23review">Sign in to share an interview</a>:<>{records.map(x=><button className="next-item" key={x.id} onClick={()=>startReview(x)}>{x.company} · {x.role}</button>)}{btn("Add an interview & rate each round",()=>{setChooseReview(false);openEditor(undefined,true)})}</>}</Modal>}
-{p&&<Modal key={reviewStep} title={reviewStep==="write"?"Review communication":"Review preview"} subtitle={p.company+" · "+(p.isDemo?"Example only":"Shared with contributors")} onClose={()=>setReviewing(null)}>{reviewStep==="write"?<form onSubmit={previewReview}><div className="form-grid">{Object.entries({rating:["","1","2","3","4","5"],promised:["yes","no"],onTime:["yes","no","not-applicable"],closure:["ongoing","yes","no"],feedback:["None","Generic","Actionable","Not requested","Disputed","Unclear","Requested, no reply"]}).map(([k,values],i)=>k==="onTime"&&draft.promised==="no"?null:<Field key={k} label={["HR communication (5 is best)","Update promised?","On time?","Decision communicated?","Feedback received"][i]}><select required className="input" value={draft[k as keyof Draft]||""} onChange={e=>setDraft({...draft,[k]:k==="rating"?Number(e.target.value):e.target.value,...(k==="promised"&&e.target.value==="no"?{onTime:"not-applicable" as const}:{})})}>{options(values)}</select></Field>)}{!!p.rounds?.length&&<Field full label="Interviewers"><label className="privacy-note"><input type="checkbox" checked={shareRounds} onChange={e=>includeRounds(e.target.checked)}/> Include interviewer names, ratings, conduct, hours discussed, round outcomes and feedback. Leave off for an HR-only review.</label>{!!reviewing?.existing?.rounds?.length&&<p>Leaving this off removes previously shared rounds.</p>}</Field>}<Field label="Headline" full><input required minLength={5} maxLength={120} className="input" value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></Field><Field full label="What happened?"><textarea className="textarea" required minLength={20} maxLength={2000} value={draft.comment} onChange={e=>setDraft({...draft,comment:e.target.value})}/></Field></div>{err}<button className="button primary">Preview review</button></form>:<>{card({...draft,rounds:shareRounds?p.rounds:[],company:p.company,coordinator:p.coordinator,linkedinUrl:p.linkedinUrl,role:p.role,agency:p.agency,channel:p.channel,outcome:p.stage,id:"preview",processId:p.id,isDemo:!!p.isDemo,createdAt:"",evidence:"Self-reported"},true)}<label className="privacy-note"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{p.isDemo?"Save this example only in this browser.":"I approve sharing these details with Loopback contributors. My name is omitted, but details may identify me."}</label>{err}{btn("Back",()=>{setConsent(false);setReviewStep("write")})}<button disabled={!consent||busy} className="button primary" onClick={publishReview}>{p.isDemo?"Save example":"Publish review"}</button></>}</Modal>}
-{profile&&<Modal wide title={profile.title} onClose={()=>setProfile(null)}>{profileReviews.map(r=>card(r))}</Modal>}
-{reporting&&<Modal title="Report experience" onClose={()=>setReporting(null)}>{session.signedIn?<form onSubmit={reportReview}><Field label="Reason for report"><textarea className="textarea" required minLength={10} value={reportReason} onChange={e=>setReportReason(e.target.value)}/></Field>{err}<button disabled={busy} className="button primary">Submit report</button></form>:signin}</Modal>}
-{deleteTarget&&<Modal title={"Delete "+deleteTarget.title+"?"} onClose={()=>setDeleteTarget(null)}><p>This permanently removes the {deleteTarget.kind}{deleteTarget.kind==="interview"?" and its associated review":""}.</p>{err}{btn("Confirm deletion",removeTarget,"danger")}</Modal>}
-{toast&&<div role="status" className="toast">{toast.text}</div>}</div>
-}
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
+  const [editor, setEditor] = useState<Interview | null>(null);
+  const [editingExisting, setEditingExisting] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailTab, setDetailTab] = useState<"timeline" | "notes">("timeline");
+  const [newUpdate, setNewUpdate] = useState({
+    title: "",
+    detail: "",
+    date: dateAt(),
+    nextUpdate: "",
+  });
+  const [showUpdate, setShowUpdate] = useState(false);
+  const [reviewing, setReviewing] = useState<{
+    process: Interview;
+    existing?: ExperienceReview;
+  } | null>(null);
+  const [draft, setDraft] = useState<Draft>({
+    rating: 0,
+    promised: "yes",
+    onTime: "yes",
+    closure: "ongoing",
+    feedback: "None",
+    title: "",
+    comment: "",
+    period: dateAt().slice(0, 7),
+  });
+  const [reviewStep, setReviewStep] = useState<"write" | "preview">("write");
+  const [consent, setConsent] = useState(false);
+  const [chooseReview, setChooseReview] = useState(false);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [reporting, setReporting] = useState<ExperienceReview | null>(null);
+  const [reportReason, setReportReason] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{
+    kind: "interview" | "review";
+    id: string;
+    demo: boolean;
+    title: string;
+  } | null>(null);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const importRef = useRef<HTMLInputElement>(null);
+  function notify(text: string, error = false) {
+    setToast({ text, error });
+  }
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    let live = true;
+    function route() {
+      const hash = location.hash.slice(1);
+      const next =
+        hash === "review"
+          ? "journal"
+          : ["analytics", "journal", "community", "about", "founder"].includes(hash)
+            ? (hash as View)
+            : "home";
+      if (hash === "review") {
+        switchMode("real");
+        history.replaceState(null, "", "/#journal");
+      }
+      setProfile(null);
+      setView(next);
+      setChooseReview(hash === "review");
+      setSelectedId(null);
+      window.scrollTo(0, 0);
+      if (hash === "prep") location.replace("/managers#prep");
+    }
+    route();
+    window.addEventListener("hashchange", route);
+    function read<T>(key: string, fallback: T): T {
+      try {
+        const v = localStorage.getItem(key);
+        return v ? (JSON.parse(v) as T) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    const demo = read<Interview[]>("loopback.examples.in.v3", makeExamples());
+    const stories = read<ExperienceReview[]>(
+      "loopback.example-reviews.in.v3",
+      makeExampleReviews(),
+    );
+    setExamples(
+      Array.isArray(demo)
+        ? demo.map((x) => ({ ...makeExamples().find((e) => e.id === x.id), ...x }))
+        : makeExamples(),
+    );
+    setExampleReviews(Array.isArray(stories) ? stories : makeExampleReviews());
+    if (read<string>("loopback.mode.v1", "demo") === "real") setMode("real");
+    async function load() {
+      const result = await Promise.allSettled([
+        api<Session>("/api/session"),
+        api<{ unlocked: boolean; reviews: ExperienceReview[] }>("/api/reviews"),
+      ]);
+      if (!live) return;
+      if (result[1].status === "fulfilled") applyFeed(result[1].value);
+      if (result[0].status === "fulfilled") {
+        const who = result[0].value;
+        setSession(who);
+        if (who.signedIn)
+          try {
+            const data = await api<{ processes: Interview[] }>("/api/processes");
+            if (!live) return;
+            setProcesses(data.processes);
+            if (data.processes.length) setMode("real");
+          } catch (e) {
+            notify((e as Error).message, true);
+          }
+      } else
+        notify(
+          "The example workspace is available. Your saved journal could not be loaded yet.",
+          true,
+        );
+      if (live) setLoading(false);
+    }
+    void load();
+    return () => {
+      live = false;
+      window.removeEventListener("hashchange", route);
+    };
+  }, []);
+  function persistExamples(next: Interview[]) {
+    setExamples(next);
+    try {
+      localStorage.setItem("loopback.examples.in.v3", JSON.stringify(next));
+    } catch {
+      notify("Example changes could not be saved in this browser.", true);
+    }
+  }
+  function persistExampleReviews(next: ExperienceReview[]) {
+    setExampleReviews(next);
+    try {
+      localStorage.setItem("loopback.example-reviews.in.v3", JSON.stringify(next));
+    } catch {
+      notify("Example changes could not be saved in this browser.", true);
+    }
+  }
+  function switchMode(next: "demo" | "real") {
+    setMode(next);
+    setSelectedId(null);
+    try {
+      localStorage.setItem("loopback.mode.v1", JSON.stringify(next));
+    } catch {}
+  }
+  function navigate(next: View) {
+    if (next !== "moderation") history.pushState(null, "", "/#" + next);
+    window.dispatchEvent(new Event("loopback-view"));
+    setView(next);
+    window.scrollTo(0, 0);
+    setMobileOpen(false);
+    setSelectedId(null);
+    if (next === "moderation") void loadReports();
+  }
+  async function loadReports() {
+    try {
+      setReports((await api<{ reports: Report[] }>("/api/reports")).reports);
+    } catch (e) {
+      notify((e as Error).message, true);
+    }
+  }
+  async function moderate(id: string, action: "dismiss" | "hide") {
+    setBusy(true);
+    try {
+      await api(`/api/reports/${id}`, { method: "PATCH", body: JSON.stringify({ action }) });
+      setReports((p) => p.filter((r) => r.id !== id));
+      await reloadFeed();
+      notify(action === "hide" ? "Review hidden from Community." : "Report dismissed.");
+    } catch (e) {
+      notify((e as Error).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const records = mode === "demo" ? examples : processes;
+  const active = records.filter((p) => !CLOSED_STAGES.includes(p.stage));
+  const due = active.filter((p) => p.nextUpdate && p.nextUpdate <= dateAt());
+  const interviewCount = records.filter((p) =>
+    ["Interviewing", "Assignment", "Offer", "Rejected"].includes(p.stage),
+  ).length;
+  const allReviews = [...reviews, ...exampleReviews];
+  const myReviewCount = (mode === "demo" ? exampleReviews : reviews).filter((r) => r.mine).length;
+  const visibleRecords = records.filter(
+    (p) =>
+      (stageFilter === "All stages" || p.stage === stageFilter) &&
+      `${p.company} ${p.role} ${p.coordinator} ${p.agency}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+  );
+  const nextUpdates = active
+    .filter((p) => p.nextUpdate)
+    .sort((a, b) => a.nextUpdate.localeCompare(b.nextUpdate))
+    .slice(0, 4);
+  const selected = records.find((p) => p.id === selectedId);
+  const profileReviews = profile?.items || [];
+  function openEditor(interview?: Interview, forReview = false) {
+    setAfterSave(forReview);
+    setFormError("");
+    setEditingExisting(!!interview);
+    setEditor(
+      interview
+        ? { ...interview, events: [...interview.events] }
+        : { ...emptyInterview(), stage: "Interviewing", quick: false, rounds: [blankRound()] },
+    );
+    setSelectedId(null);
+  }
+  async function saveInterview(e: FormEvent) {
+    e.preventDefault();
+    if (!editor) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      if (!editor.company.trim() || !editor.role.trim())
+        throw new Error("Add a company and role to continue.");
+      if (
+        editor.linkedinUrl &&
+        !/^https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/in\/[a-z0-9_%\-]+\/?(?:\?.*)?$/i.test(
+          editor.linkedinUrl,
+        )
+      )
+        throw new Error("Use a LinkedIn profile URL such as https://www.linkedin.com/in/name/.");
+      if (editor.stage === "Interviewing" || editor.rounds?.length) editor.interviewed = true;
+      if (editor.stage === "Offer") editor.offered = true;
+      if (editingExisting && editor.isDemo) {
+        persistExamples(examples.map((p) => (p.id === editor.id ? editor : p)));
+        track("demo_edited");
+        notify("Example interview updated in this browser.");
+      } else {
+        if (!session.signedIn) throw new Error("Sign in to save your private journal.");
+        const { process } = await api<{ process: Interview }>(
+          editingExisting ? `/api/processes/${editor.id}` : "/api/processes",
+          { method: editingExisting ? "PATCH" : "POST", body: JSON.stringify(editor) },
+        );
+        setProcesses((prev) =>
+          editingExisting
+            ? prev.map((p) => (p.id === process.id ? process : p))
+            : [process, ...prev],
+        );
+        if (!editingExisting) {
+          track("interview_saved");
+          track(editor.quick ? "quick_saved" : "detailed_saved");
+        }
+        switchMode("real");
+        if (afterSave) {
+          setAfterSave(false);
+          startReview(process);
+        } else
+          notify(
+            editingExisting ? "Interview updated." : "Interview added to your private journal.",
+          );
+      }
+      setEditor(null);
+    } catch (error) {
+      setFormError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function addUpdate(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setFormError("");
+    const updated = {
+      ...selected,
+      lastContact: newUpdate.date,
+      nextUpdate: newUpdate.nextUpdate || selected.nextUpdate,
+      events: [
+        ...selected.events,
+        {
+          id: crypto.randomUUID(),
+          date: newUpdate.date,
+          title: newUpdate.title,
+          detail: newUpdate.detail,
+        },
+      ],
+    };
+    try {
+      if (selected.isDemo)
+        persistExamples(examples.map((p) => (p.id === selected.id ? updated : p)));
+      else {
+        const { process } = await api<{ process: Interview }>(`/api/processes/${selected.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(updated),
+        });
+        setProcesses((prev) => prev.map((p) => (p.id === process.id ? process : p)));
+      }
+      setShowUpdate(false);
+      setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "" });
+      notify("Update added to the private timeline.");
+    } catch (error) {
+      setFormError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function startReview(process: Interview, existing?: ExperienceReview) {
+    const found = existing || allReviews.find((r) => r.processId === process.id && r.mine);
+    includeRounds(false);
+    setReviewing({ process, existing: found });
+    setChooseReview(false);
+    setSelectedId(null);
+    setProfile(null);
+    setFormError("");
+    setReviewStep("write");
+    setConsent(false);
+    setDraft(
+      found
+        ? {
+            rating: found.rating,
+            promised: found.promised,
+            onTime: found.onTime,
+            closure: found.closure,
+            feedback: found.feedback,
+            title: found.title,
+            comment: found.comment,
+            period: found.period,
+          }
+        : {
+            rating: process.hrRating || 0,
+            promised: "no",
+            onTime: "not-applicable",
+            closure:
+              process.result === "No response"
+                ? "no"
+                : CLOSED_STAGES.includes(process.stage)
+                  ? "yes"
+                  : "ongoing",
+            feedback:
+              process.quality === "Actionable"
+                ? "Actionable"
+                : process.quality === "Generic"
+                  ? "Generic"
+                  : process.quality === "Not requested"
+                    ? "Not requested"
+                    : process.quality === "Requested, no reply"
+                      ? "Requested, no reply"
+                      : process.quality === "Unclear or contradictory"
+                        ? "Unclear"
+                        : process.quality === "Did not reflect the discussion"
+                          ? "Disputed"
+                          : "None",
+            title: "",
+            comment: "",
+            period: (process.lastContact || process.appliedDate || dateAt()).slice(0, 7),
+          },
+    );
+  }
+  function previewReview(e: FormEvent) {
+    e.preventDefault();
+    setFormError("");
+    if (!draft.rating) {
+      setFormError("Choose a communication rating before continuing.");
+      return;
+    }
+    if (draft.comment.trim().length < 20) {
+      setFormError("Describe your experience in at least 20 characters.");
+      return;
+    }
+    setReviewStep("preview");
+  }
+  async function publishReview() {
+    if (!reviewing || !consent) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      const p = reviewing.process;
+      if (p.isDemo) {
+        const story: ExperienceReview = {
+          ...draft,
+          rounds: shareRounds ? p.rounds : [],
+          id: reviewing.existing?.id || `demo-review-${crypto.randomUUID()}`,
+          processId: p.id,
+          company: p.company,
+          role: p.role,
+          coordinator: p.coordinator || "Coordinator not named",
+          linkedinUrl: p.linkedinUrl,
+          agency: p.agency,
+          channel: p.channel,
+          outcome: p.stage,
+          onTime: draft.promised === "no" ? "not-applicable" : draft.onTime,
+          isDemo: true,
+          evidence: "Self-reported",
+          createdAt: reviewing.existing?.createdAt || new Date().toISOString(),
+          mine: true,
+        };
+        persistExampleReviews([story, ...exampleReviews.filter((r) => r.id !== story.id)]);
+        notify("Example review saved in this browser. It remains clearly marked as fictional.");
+      } else {
+        const { review } = await api<{ review: ExperienceReview }>(
+          reviewing.existing ? `/api/reviews/${reviewing.existing.id}` : "/api/reviews",
+          {
+            method: reviewing.existing ? "PATCH" : "POST",
+            body: JSON.stringify({ ...draft, shareRounds, processId: p.id }),
+          },
+        );
+        if (!reviewing.existing) track("recruiter_shared");
+        await reloadFeed();
+        notify("Review shared. Recruiter and manager reviews are unlocked.");
+      }
+      setReviewing(null);
+      navigate("community");
+    } catch (error) {
+      setFormError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function removeTarget() {
+    if (!deleteTarget) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      if (deleteTarget.kind === "interview") {
+        if (deleteTarget.demo) {
+          persistExamples(examples.filter((p) => p.id !== deleteTarget.id));
+          persistExampleReviews(
+            exampleReviews.filter((r) => !(r.processId === deleteTarget.id && r.mine)),
+          );
+        } else {
+          await api(`/api/processes/${deleteTarget.id}`, { method: "DELETE" });
+          setProcesses((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+          await reloadFeed();
+        }
+        setSelectedId(null);
+        notify("Interview deleted.");
+      } else {
+        if (deleteTarget.demo)
+          persistExampleReviews(exampleReviews.filter((r) => r.id !== deleteTarget.id));
+        else {
+          await api(`/api/reviews/${deleteTarget.id}`, { method: "DELETE" });
+          await reloadFeed();
+        }
+        notify("Review removed.");
+      }
+      setDeleteTarget(null);
+    } catch (error) {
+      setFormError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function reportReview(e: FormEvent) {
+    e.preventDefault();
+    if (!reporting) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      if (reporting.isDemo) {
+        localStorage.setItem(`loopback.example-report.${reporting.id}`, reportReason);
+        notify("Example report saved in this browser. No real person is involved.");
+      } else {
+        await api("/api/reports", {
+          method: "POST",
+          body: JSON.stringify({ reviewId: reporting.id, reason: reportReason }),
+        });
+        notify("Report recorded for review.");
+      }
+      setReporting(null);
+      setReportReason("");
+    } catch (error) {
+      setFormError((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function downloadCsv(template = false) {
+    const url = URL.createObjectURL(
+      new Blob([csvText(template ? [] : records)], { type: "text/csv;charset=utf-8" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = template
+      ? "loopback-import-template.csv"
+      : `loopback-${mode === "demo" ? "examples" : "interviews"}-${dateAt()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    notify(
+      template
+        ? "CSV template downloaded."
+        : "Interview CSV downloaded, including your private notes.",
+    );
+  }
+  async function importCsv(file: File) {
+    setBusy(true);
+    let imported = 0;
+    try {
+      if (!session.signedIn)
+        throw new Error("Sign in to import interviews into your private journal.");
+      if (file.size > 512000) throw new Error("Choose a CSV smaller than 500 KB.");
+      const rows = parseCsv((await file.text()).replace(/^\uFEFF/, ""));
+      if (rows.length < 2) throw new Error("Add a header row and at least one interview.");
+      if (rows.length > 51) throw new Error("Import up to 50 interviews at a time.");
+      const headers = rows[0].map((h) =>
+        h
+          .trim()
+          .toLowerCase()
+          .replace(/[\s_-]/g, ""),
+      );
+      if (!headers.includes("company") || !headers.includes("role"))
+        throw new Error(
+          "The CSV needs company and role columns. Download the template for the format.",
+        );
+      const pending = rows.slice(1).map((row, i) => {
+        const item = emptyInterview();
+        for (const key of CSV_FIELDS) {
+          const n = headers.indexOf(key.toLowerCase());
+          if (n >= 0) (item as unknown as Record<string, unknown>)[key] = (row[n] || "").trim();
+        }
+        if (!item.company || !item.role) throw new Error(`Row ${i + 2} needs a company and role.`);
+        if (!STAGES.includes(item.stage)) throw new Error(`Row ${i + 2}: choose a tracker stage.`);
+        if (!CHANNELS.includes(item.channel))
+          throw new Error(`Row ${i + 2}: choose a supported communication channel.`);
+        for (const key of ["appliedDate", "lastContact", "nextUpdate"] as const)
+          if (item[key] && !/^\d{4}-\d{2}-\d{2}$/.test(item[key]))
+            throw new Error(`Row ${i + 2}: dates must use YYYY-MM-DD.`);
+        return item;
+      });
+      for (const item of pending) {
+        const { process } = await api<{ process: Interview }>("/api/processes", {
+          method: "POST",
+          body: JSON.stringify(item),
+        });
+        setProcesses((prev) => [process, ...prev]);
+        imported++;
+      }
+      track("csv_imported");
+      switchMode("real");
+      notify(`${imported} interview${imported === 1 ? "" : "s"} imported.`);
+    } catch (error) {
+      if (imported) switchMode("real");
+      notify(
+        `${imported ? `${imported} imported before stopping. ` : ""}${(error as Error).message}`,
+        true,
+      );
+    } finally {
+      setBusy(false);
+      if (importRef.current) importRef.current.value = "";
+    }
+  }
 
+  const signin = (
+    <a
+      className="button primary"
+      href="/signin-with-chatgpt?return_to=%2F%23journal"
+      target="_top"
+      onClick={() => switchMode("real")}
+    >
+      Sign in
+    </a>
+  );
+  const err = formError && <p className="form-error">{formError}</p>;
+  const btn = (label: string, fn: () => void, kind = "secondary") => (
+    <button type="button" disabled={busy} className={"button " + kind} onClick={fn}>
+      {label}
+    </button>
+  );
+  const options = (arr: readonly string[]) => arr.map((x) => <option key={x}>{x}</option>);
+  const detail = (p: Interview) => {
+    setSelectedId(p.id);
+    setShowUpdate(false);
+    setFormError("");
+    setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "" });
+  };
+  const p = reviewing?.process;
+  const card = (r: ExperienceReview, preview = false) => (
+    <article className="review-card" key={r.id}>
+      <div className="review-card-top">
+        <strong>{r.coordinator || "Hiring team"}</strong>
+        <Stars value={r.rating} />
+      </div>
+      <p className="review-meta">
+        {r.company} · {r.role} · {r.period} · {r.channel} {r.agency && " · " + r.agency}
+      </p>
+      {r.linkedinUrl && (
+        <a className="subtle-link" target="_blank" rel="noreferrer" href={r.linkedinUrl}>
+          {r.linkedinUrl}
+        </a>
+      )}
+      <span className="sample-pill">{r.isDemo ? "Fictional example" : "Self-reported"}</span>
+      <h3 className="review-title">{r.title}</h3>
+      <p className="review-comment">{r.comment}</p>
+      <div className="fact-grid">
+        {[
+          ["Update promised", r.promised],
+          ["On time", r.promised === "no" ? "N/A" : r.onTime],
+          ["Closure", r.closure],
+          ["Feedback", r.feedback],
+          ["Stage", r.outcome],
+        ].map(([k, v]) => (
+          <div className="fact-item" key={k}>
+            <small>{k}</small>
+            <div>{v}</div>
+          </div>
+        ))}
+      </div>
+      {!!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
+      {!preview && (
+        <div className="actions">
+          {r.mine ? (
+            <>
+              {btn("Edit", () => {
+                const entry = [...processes, ...examples].find((x) => x.id === r.processId);
+                if (entry) startReview(entry, r);
+              })}
+              {btn("Remove", () => {
+                setProfile(null);
+                setDeleteTarget({ kind: "review", id: r.id, demo: r.isDemo, title: r.title });
+              })}
+            </>
+          ) : (
+            !r.isDemo &&
+            btn("Report", () => {
+              setProfile(null);
+              setReporting(r);
+              setReportReason("");
+              setFormError("");
+            })
+          )}
+        </div>
+      )}
+    </article>
+  );
+  const [targetTime, setTargetTime] = useState("");
+  async function saveStats(x: Interview) {
+    try {
+      if (x.isDemo) persistExamples(examples.map((r) => (r.id === x.id ? x : r)));
+      else {
+        const result = await api<{ process: Interview }>("/api/processes/" + x.id, {
+          method: "PATCH",
+          body: JSON.stringify({
+            timeLog: x.timeLog,
+            source: x.source,
+            interviewed: x.interviewed,
+            offered: x.offered,
+          }),
+        });
+        setProcesses((prev) => prev.map((r) => (r.id === x.id ? result.process : r)));
+      }
+      if (x.isDemo) track("demo_edited");
+      else if (
+        (x.timeLog?.length || 0) > (processes.find((r) => r.id === x.id)?.timeLog?.length || 0)
+      )
+        track("time_logged");
+      notify("Analytics updated.");
+    } catch (e) {
+      notify((e as Error).message, true);
+    }
+  }
+  const bar = (
+    <>
+      <style>{cover.theme}</style>
+      <div dangerouslySetInnerHTML={{ __html: cover.nav }} />
+    </>
+  );
+  if (view === "founder")
+    return (
+      <>
+        {bar}
+        <main className="page-body" style={{ maxWidth: 1160 }}>
+          {loading ? (
+            "Checking access…"
+          ) : session.isModerator ? (
+            <Founder />
+          ) : session.signedIn ? (
+            <p>Only the project moderator can open this dashboard.</p>
+          ) : (
+            <>
+              <h1 className="page-heading">Founder dashboard</h1>
+              <p>Sign in with the moderator account to view activity and private feedback.</p>
+              <a
+                className="button primary"
+                target="_top"
+                href="/signin-with-chatgpt?return_to=%2F%23founder"
+              >
+                Sign in as moderator
+              </a>
+            </>
+          )}
+        </main>
+      </>
+    );
+  if (view === "home")
+    return (
+      <>
+        {bar}
+        <div
+          onClick={async (e) => {
+            const b = e.target as HTMLElement;
+            if (b.id !== "copyDraft") return;
+            try {
+              await navigator.clipboard.writeText(b.previousElementSibling?.textContent || "");
+              track("draft_copied");
+              b.textContent = "Copied!";
+            } catch {
+              b.textContent = "Select the message above to copy it";
+            }
+          }}
+          dangerouslySetInnerHTML={{ __html: cover.home }}
+        />
+      </>
+    );
+  return (
+    <div className="app-shell">
+      {bar}
+      <datalist id="sources">{options(sources)}</datalist>
+      <main className="main-shell" style={{ marginLeft: 0 }}>
+        <div className="page-body" style={{ maxWidth: 1230 }}>
+          <div className="actions" style={{ justifyContent: "flex-end", marginBottom: 18 }}>
+            <a className="subtle-link" href="/#about">
+              Why Loopback?
+            </a>
+            {session.isModerator && (
+              <a className="button secondary" href="/#founder">
+                Founder dashboard
+              </a>
+            )}
+            {session.isModerator && btn("Reports", () => navigate("moderation"))}
+            {session.signedIn ? (
+              <>
+                <span>{session.name}</span>
+                <a target="_top" href="/signout-with-chatgpt?return_to=/">
+                  Sign out
+                </a>
+              </>
+            ) : (
+              signin
+            )}
+          </div>
+          {view === "journal" ? (
+            <>
+              <div className="heading-row">
+                <div className="heading-copy">
+                  <h1>My applications</h1>
+                  <p>Track conversations, follow up and share your experience.</p>
+                  <button className="subtle-link" onClick={() => navigate("analytics")}>
+                    View time &amp; portal conversions
+                  </button>
+                </div>
+                {btn("+ Add interview", () => openEditor(), "primary")}
+              </div>
+              {mode === "demo" ? (
+                <div className="hero-banner">
+                  <div className="hero-copy">
+                    <div className="eyebrow">Example workspace</div>
+                    <h2>Try a fictional interview.</h2>
+                    <p>
+                      Open a row to log an update or preview a review. Example edits stay in this
+                      browser.
+                    </p>
+                    {session.signedIn ? btn("Start my journal", () => switchMode("real")) : signin}
+                  </div>
+                  <div className="hero-visual">
+                    {["one", "two", "three"].map((n) => (
+                      <div key={n} className={"orbit orbit-" + n}>
+                        <span className={"orbit-node node-" + n} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                btn("Explore examples", () => switchMode("demo"), "ghost")
+              )}
+              <div className="metric-grid">
+                {[
+                  ["Applications", records.length],
+                  ["Active", active.length],
+                  ["Follow-ups due", due.length],
+                  ["Reviews shared", myReviewCount],
+                ].map(([name, n], i) => {
+                  const Icon = [BriefcaseBusiness, Activity, Clock3, MessagesSquare][i];
+                  return (
+                    <div key={name} className="metric-card">
+                      <div className="metric-icon">
+                        <Icon size={18} />
+                      </div>
+                      <div className="metric-value">{n}</div>
+                      <div className="metric-label">{name}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="workspace-grid">
+                <section className="journal-panel">
+                  <div className="panel-header">
+                    <h2 className="panel-title">Interviews</h2>
+                    <div className="tab-group">
+                      {(["table", "board"] as const).map((v) => (
+                        <button
+                          key={v}
+                          className={"tab " + (v === layout ? "active" : "")}
+                          onClick={() => setLayout(v)}
+                        >
+                          {v === "table" ? <List /> : <Columns3 />}
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="toolbar">
+                    <label className="search-box">
+                      <Search size={17} />
+                      <input
+                        placeholder="Search interviews"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                      />
+                    </label>
+                    <select
+                      aria-label="Filter by stage"
+                      className="filter-select"
+                      value={stageFilter}
+                      onChange={(e) => setStageFilter(e.target.value)}
+                    >
+                      {options(["All stages", ...STAGES])}
+                    </select>
+                  </div>
+                  {!visibleRecords.length ? (
+                    <div className="empty-state">
+                      {loading ? "Loading…" : "No matching interviews."}
+                    </div>
+                  ) : layout === "table" ? (
+                    <div className="table-scroll">
+                      <table className="interview-table">
+                        <thead>
+                          <tr>
+                            {["Company & role", "Stage", "Coordinator", "Next update"].map((x) => (
+                              <th key={x}>{x}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleRecords.map((x, i) => (
+                            <tr key={x.id} onClick={() => detail(x)}>
+                              <td>
+                                <button className="company-cell">
+                                  <span className={"company-logo tone-" + (i % 6)}>
+                                    {initials(x.company)}
+                                  </span>
+                                  <span>
+                                    <span className="company-name">{x.company}</span>
+                                    <span className="role-text">{x.role}</span>
+                                  </span>
+                                </button>
+                              </td>
+                              <td>
+                                <StageBadge stage={x.stage} />
+                                {x.result && <div>{x.result}</div>}
+                                {!!x.rounds?.length && (
+                                  <small>
+                                    {x.rounds.length} rounds · ~{estimate(x)}m
+                                  </small>
+                                )}
+                              </td>
+                              <td>{x.coordinator || "—"}</td>
+                              <td className={due.includes(x) ? "overdue" : ""}>
+                                {x.nextUpdate && !CLOSED_STAGES.includes(x.stage)
+                                  ? prettyDate(x.nextUpdate)
+                                  : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="board-grid">
+                      {STAGES.map(
+                        (s) =>
+                          visibleRecords.some((x) => x.stage === s) && (
+                            <section key={s} className="board-column">
+                              <StageBadge stage={s} />
+                              {visibleRecords
+                                .filter((x) => x.stage === s)
+                                .map((x) => (
+                                  <button
+                                    className="board-card"
+                                    key={x.id}
+                                    onClick={() => detail(x)}
+                                  >
+                                    {x.company} · {x.role}
+                                  </button>
+                                ))}
+                            </section>
+                          ),
+                      )}
+                    </div>
+                  )}
+                  <div className="actions">
+                    {btn("Export CSV", () => downloadCsv())}
+                    {btn("CSV template", () => downloadCsv(true))}
+                    {session.signedIn && btn("Import CSV", () => importRef.current?.click())}
+                    <input
+                      hidden
+                      type="file"
+                      accept=".csv"
+                      ref={importRef}
+                      onChange={(e) => {
+                        if (e.target.files?.[0]) void importCsv(e.target.files[0]);
+                      }}
+                    />
+                  </div>
+                </section>
+                <aside className="side-stack">
+                  <div className="next-panel">
+                    <h2 className="panel-title">Next updates</h2>
+                    {nextUpdates.length
+                      ? nextUpdates.map((x) => (
+                          <button className="next-item" key={x.id} onClick={() => detail(x)}>
+                            <b className="next-company">{x.company}</b>
+                            <span className="next-date">{dueText(x.nextUpdate)}</span>
+                          </button>
+                        ))
+                      : "No updates scheduled."}
+                  </div>
+                  <div className="contribute-card">
+                    <a className="subtle-link" href="/managers#prep">
+                      Prepare for a manager interview
+                    </a>
+                    <h3>How did it go?</h3>
+                    <p>Help another candidate know what to expect.</p>
+                    {btn("Write a review", contribute)}
+                  </div>
+                </aside>
+              </div>
+            </>
+          ) : view === "analytics" ? (
+            <>
+              <Analytics
+                initial={targetTime}
+                demo={mode === "demo"}
+                records={records}
+                save={saveStats}
+              />
+              {btn("Add interview", () => openEditor())}
+            </>
+          ) : view === "community" ? (
+            <>
+              <div className="heading-row">
+                <div>
+                  <div className="eyebrow">Before joining · Candidate experiences</div>
+                  <h1 className="page-heading">Do they follow up?</h1>
+                  <p>Check response times and feedback before investing hours in interviews.</p>
+                </div>
+                {btn("Share an interview", contribute, "primary")}
+              </div>
+              {!loading && !unlocked && (
+                <div className="access-note">
+                  Share one interview review to unlock real profiles. Private entries and examples
+                  don’t count.{" "}
+                  {!session.signedIn && (
+                    <a href="/signin-with-chatgpt?return_to=%2F%23review" target="_top">
+                      Sign in to contribute
+                    </a>
+                  )}
+                </div>
+              )}
+              {loading ? (
+                "Loading reviews…"
+              ) : (
+                <Directory
+                  key={String(unlocked)}
+                  data={unlocked ? reviews : exampleReviews}
+                  demo={!unlocked}
+                  open={(title, items) => setProfile({ title, items })}
+                />
+              )}
+            </>
+          ) : view === "about" ? (
+            <>
+              <section className="about-hero">
+                <div className="eyebrow">An independent project by Prakhar Nema</div>
+                <h1>What happens after the interview?</h1>
+                <p>
+                  A candidate can spend hours preparing, meet a team and still never hear how the
+                  process ended. Loopback gives candidates a record of the commitments made along
+                  the way.
+                </p>
+              </section>
+              <div className="about-grid">
+                {[
+                  [
+                    "Track it privately",
+                    "Log interviews from any source, including WhatsApp, referrals and job portals. Keep notes and follow-up dates in one place.",
+                  ],
+                  [
+                    "Share on your terms",
+                    "Preview a first-hand review. Rate communication separately from the hiring outcome and describe how useful the feedback was.",
+                  ],
+                  [
+                    "Test the idea",
+                    "A pilot with a job portal could measure how often candidates return, how many choose to contribute and whether reports help others decide where to interview.",
+                  ],
+                ].map(([a, b]) => (
+                  <section className="about-card" key={a}>
+                    <h2>{a}</h2>
+                    <p>{b}</p>
+                  </section>
+                ))}
+              </div>
+              {btn("Explore the tracker", () => navigate("journal"), "primary")}
+            </>
+          ) : (
+            <>
+              <h1>Reported reviews</h1>
+              {!reports.length && "No pending reports."}
+              {reports.map((r) => (
+                <section key={r.id}>
+                  {r.review && card(r.review, true)}
+                  <p>{r.reason}</p>
+                  {btn("Dismiss", () => moderate(r.id, "dismiss"))}
+                  {btn("Hide review", () => moderate(r.id, "hide"))}
+                </section>
+              ))}
+            </>
+          )}
+        </div>
+      </main>
+      {editor && (
+        <Modal
+          wide
+          title={editingExisting ? "Edit interview" : "Add interview"}
+          onClose={() => setEditor(null)}
+        >
+          {!session.signedIn && !editor.isDemo ? (
+            <>
+              <p>Sign in to save an interview in your private journal.</p>
+              {signin}
+            </>
+          ) : (
+            <form onSubmit={saveInterview}>
+              <Entry p={editor} set={setEditor} />
+              {err}
+              <button disabled={busy} className="button primary">
+                {afterSave ? "Save privately and review" : "Save interview"}
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
+      {selected && (
+        <Modal
+          title={selected.company}
+          subtitle={selected.role + " · " + selected.stage}
+          onClose={() => setSelectedId(null)}
+        >
+          <p>
+            {selected.coordinator} · {selected.channel} · {selected.agency}
+          </p>
+          <p>Next update {selected.nextUpdate || "unscheduled"}</p>
+          <a className="subtle-link" href={"/managers?q=" + encodeURIComponent(selected.company)}>
+            Look up managers at {selected.company}
+          </a>
+          <div className="sum8">
+            HR · {selected.hrRating ? selected.hrRating + "/5" : "Unrated"} ·{" "}
+            {selected.quality || "Feedback not recorded"} · {selected.result || selected.stage}
+            <br />~{estimate(selected)} minutes in this entry
+            {selected.elapsedDays ? " · " + selected.elapsedDays + " days elapsed" : ""}
+          </div>
+          <RoundSummary privateView rounds={selected.rounds || []} />
+          {selected.notes && <div className="note-box">Private notes · {selected.notes}</div>}
+          <h3>Timeline</h3>
+          {selected.events.map((ev) => (
+            <p key={ev.id}>
+              {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
+            </p>
+          ))}
+          <div className="actions">
+            {btn("Log time", () => {
+              setTargetTime(selected.id);
+              navigate("analytics");
+            })}
+            {btn("Log update", () => setShowUpdate(!showUpdate))}
+            {btn("Edit", () => openEditor(selected))}
+            {btn("Review", () => startReview(selected), "primary")}
+            {btn(
+              "Delete",
+              () => {
+                setSelectedId(null);
+                setDeleteTarget({
+                  kind: "interview",
+                  demo: !!selected.isDemo,
+                  id: selected.id,
+                  title: selected.company,
+                });
+              },
+              "ghost",
+            )}
+          </div>
+          {showUpdate && (
+            <form onSubmit={addUpdate}>
+              {(["title", "detail", "date", "nextUpdate"] as const).map((k) => (
+                <Field key={k} label={k === "nextUpdate" ? "Next update" : k}>
+                  <input
+                    className="input"
+                    required={k === "date" || k === "title"}
+                    type={k === "date" || k === "nextUpdate" ? "date" : "text"}
+                    value={newUpdate[k]}
+                    onChange={(e) => setNewUpdate({ ...newUpdate, [k]: e.target.value })}
+                  />
+                </Field>
+              ))}
+              {err}
+              <button className="button primary" disabled={busy}>
+                Save update
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
+      {chooseReview && (
+        <Modal
+          title="Choose an interview"
+          onClose={() => setChooseReview(false)}
+          subtitle={
+            mode === "demo"
+              ? "Example reviews stay in this browser. Start your journal to share a real experience."
+              : "Choose a past or current interview. You’ll preview the review before sharing."
+          }
+        >
+          {loading ? (
+            <p>Loading your interviews…</p>
+          ) : !session.signedIn && mode === "real" ? (
+            <a
+              className="button primary"
+              target="_top"
+              href="/signin-with-chatgpt?return_to=%2F%23review"
+            >
+              Sign in to share an interview
+            </a>
+          ) : (
+            <>
+              {records.map((x) => (
+                <button className="next-item" key={x.id} onClick={() => startReview(x)}>
+                  {x.company} · {x.role}
+                </button>
+              ))}
+              {btn("Add an interview & rate each round", () => {
+                setChooseReview(false);
+                openEditor(undefined, true);
+              })}
+            </>
+          )}
+        </Modal>
+      )}
+      {p && (
+        <Modal
+          key={reviewStep}
+          title={reviewStep === "write" ? "Review communication" : "Review preview"}
+          subtitle={p.company + " · " + (p.isDemo ? "Example only" : "Shared with contributors")}
+          onClose={() => setReviewing(null)}
+        >
+          {reviewStep === "write" ? (
+            <form onSubmit={previewReview}>
+              <div className="form-grid">
+                {Object.entries({
+                  rating: ["", "1", "2", "3", "4", "5"],
+                  promised: ["yes", "no"],
+                  onTime: ["yes", "no", "not-applicable"],
+                  closure: ["ongoing", "yes", "no"],
+                  feedback: [
+                    "None",
+                    "Generic",
+                    "Actionable",
+                    "Not requested",
+                    "Disputed",
+                    "Unclear",
+                    "Requested, no reply",
+                  ],
+                }).map(([k, values], i) =>
+                  k === "onTime" && draft.promised === "no" ? null : (
+                    <Field
+                      key={k}
+                      label={
+                        [
+                          "HR communication (5 is best)",
+                          "Update promised?",
+                          "On time?",
+                          "Decision communicated?",
+                          "Feedback received",
+                        ][i]
+                      }
+                    >
+                      <select
+                        required
+                        className="input"
+                        value={draft[k as keyof Draft] || ""}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            [k]: k === "rating" ? Number(e.target.value) : e.target.value,
+                            ...(k === "promised" && e.target.value === "no"
+                              ? { onTime: "not-applicable" as const }
+                              : {}),
+                          })
+                        }
+                      >
+                        {options(values)}
+                      </select>
+                    </Field>
+                  ),
+                )}
+                {!!p.rounds?.length && (
+                  <Field full label="Interviewers">
+                    <label className="privacy-note">
+                      <input
+                        type="checkbox"
+                        checked={shareRounds}
+                        onChange={(e) => includeRounds(e.target.checked)}
+                      />{" "}
+                      Include interviewer names, ratings, conduct, hours discussed, round outcomes
+                      and feedback. Leave off for an HR-only review.
+                    </label>
+                    {!!reviewing?.existing?.rounds?.length && (
+                      <p>Leaving this off removes previously shared rounds.</p>
+                    )}
+                  </Field>
+                )}
+                <Field label="Headline" full>
+                  <input
+                    required
+                    minLength={5}
+                    maxLength={120}
+                    className="input"
+                    value={draft.title}
+                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                  />
+                </Field>
+                <Field full label="What happened?">
+                  <textarea
+                    className="textarea"
+                    required
+                    minLength={20}
+                    maxLength={2000}
+                    value={draft.comment}
+                    onChange={(e) => setDraft({ ...draft, comment: e.target.value })}
+                  />
+                </Field>
+              </div>
+              {err}
+              <button className="button primary">Preview review</button>
+            </form>
+          ) : (
+            <>
+              {card(
+                {
+                  ...draft,
+                  rounds: shareRounds ? p.rounds : [],
+                  company: p.company,
+                  coordinator: p.coordinator,
+                  linkedinUrl: p.linkedinUrl,
+                  role: p.role,
+                  agency: p.agency,
+                  channel: p.channel,
+                  outcome: p.stage,
+                  id: "preview",
+                  processId: p.id,
+                  isDemo: !!p.isDemo,
+                  createdAt: "",
+                  evidence: "Self-reported",
+                },
+                true,
+              )}
+              <label className="privacy-note">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                />
+                {p.isDemo
+                  ? "Save this example only in this browser."
+                  : "I approve sharing these details with Loopback contributors. My name is omitted, but details may identify me."}
+              </label>
+              {err}
+              {btn("Back", () => {
+                setConsent(false);
+                setReviewStep("write");
+              })}
+              <button
+                disabled={!consent || busy}
+                className="button primary"
+                onClick={publishReview}
+              >
+                {p.isDemo ? "Save example" : "Publish review"}
+              </button>
+            </>
+          )}
+        </Modal>
+      )}
+      {profile && (
+        <Modal wide title={profile.title} onClose={() => setProfile(null)}>
+          {profileReviews.map((r) => card(r))}
+        </Modal>
+      )}
+      {reporting && (
+        <Modal title="Report experience" onClose={() => setReporting(null)}>
+          {session.signedIn ? (
+            <form onSubmit={reportReview}>
+              <Field label="Reason for report">
+                <textarea
+                  className="textarea"
+                  required
+                  minLength={10}
+                  value={reportReason}
+                  onChange={(e) => setReportReason(e.target.value)}
+                />
+              </Field>
+              {err}
+              <button disabled={busy} className="button primary">
+                Submit report
+              </button>
+            </form>
+          ) : (
+            signin
+          )}
+        </Modal>
+      )}
+      {deleteTarget && (
+        <Modal title={"Delete " + deleteTarget.title + "?"} onClose={() => setDeleteTarget(null)}>
+          <p>
+            This permanently removes the {deleteTarget.kind}
+            {deleteTarget.kind === "interview" ? " and its associated review" : ""}.
+          </p>
+          {err}
+          {btn("Confirm deletion", removeTarget, "danger")}
+        </Modal>
+      )}
+      {toast && (
+        <div role="status" className="toast">
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}
