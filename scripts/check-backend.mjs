@@ -1,254 +1,750 @@
-import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import ts from 'typescript';
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
+import { resolve } from "node:path";
+import ts from "typescript";
+import { createHash } from "node:crypto";
 
 // Exercise the actual API implementation against SQLite using the D1 contract.
 // Runtime-only outputs and all synthetic test data stay outside source control.
 const root = process.cwd();
-const generated = resolve(root, 'work/backend-check');
-await mkdir(resolve(generated, 'backend'), { recursive: true });
-for (const [input, output] of [['lib/types.ts', 'types.mjs'], ['lib/backend/validation.ts', 'backend/validation.mjs'], ['lib/server.ts', 'server.mjs']]) {
-  const source = await readFile(resolve(root, input), 'utf8');
-  let code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  code = code.replace(/import\s*\{\s*env\s*\}\s*from\s*["']cloudflare:workers["'];?/, 'const env = globalThis.__loopbackTestEnv;');
-  code = code.replace(/from (["'])(\.\.?\/[^"']+)\1/g, (_, quote, specifier) => `from ${quote}${specifier}.mjs${quote}`);
+const generated = resolve(root, "work/backend-check");
+await mkdir(resolve(generated, "backend"), { recursive: true });
+for (const [input, output] of [
+  ["lib/types.ts", "types.mjs"],
+  ["lib/backend/validation.ts", "backend/validation.mjs"],
+  ["lib/auth.ts", "auth.mjs"],
+  ["lib/server.ts", "server.mjs"],
+]) {
+  const source = await readFile(resolve(root, input), "utf8");
+  let code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  code = code.replace(
+    /import\s*\{\s*env\s*\}\s*from\s*["']cloudflare:workers["'];?/,
+    "const env = globalThis.__loopbackTestEnv;",
+  );
+  code = code.replace(
+    /from (["'])(\.\.?\/[^"']+)\1/g,
+    (_, quote, specifier) => `from ${quote}${specifier}.mjs${quote}`,
+  );
   await writeFile(resolve(generated, output), code);
 }
 
-const sqlite = new DatabaseSync(':memory:');
-for (const name of (await readdir(resolve(root, 'drizzle'))).filter(name => name.endsWith('.sql')).sort()) {
-  const sql = await readFile(resolve(root, 'drizzle', name), 'utf8');
-  for (const statement of sql.split('--> statement-breakpoint').filter(value => value.trim())) sqlite.exec(statement);
+const sqlite = new DatabaseSync(":memory:");
+for (const name of (await readdir(resolve(root, "drizzle")))
+  .filter((name) => name.endsWith(".sql"))
+  .sort()) {
+  const sql = await readFile(resolve(root, "drizzle", name), "utf8");
+  for (const statement of sql.split("--> statement-breakpoint").filter((value) => value.trim()))
+    sqlite.exec(statement);
 }
 function prepared(sql, args = []) {
   return {
-    bind(...values) { return prepared(sql, values); },
-    async first() { return sqlite.prepare(sql).get(...args) ?? null; },
-    async all() { return { results: sqlite.prepare(sql).all(...args), success: true }; },
-    async run() { const result = sqlite.prepare(sql).run(...args); return { success: true, meta: { changes: result.changes } }; },
+    bind(...values) {
+      return prepared(sql, values);
+    },
+    async first() {
+      return sqlite.prepare(sql).get(...args) ?? null;
+    },
+    async all() {
+      return { results: sqlite.prepare(sql).all(...args), success: true };
+    },
+    async run() {
+      const result = sqlite.prepare(sql).run(...args);
+      return { success: true, meta: { changes: result.changes } };
+    },
   };
 }
 const database = {
   prepare: prepared,
   async batch(statements) {
-    sqlite.exec('BEGIN');
-    try { const results = []; for (const statement of statements) results.push(await statement.run()); sqlite.exec('COMMIT'); return results; }
-    catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+    sqlite.exec("BEGIN");
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      sqlite.exec("COMMIT");
+      return results;
+    } catch (error) {
+      sqlite.exec("ROLLBACK");
+      throw error;
+    }
   },
 };
-globalThis.__loopbackTestEnv = { DB: database, MODERATOR_EMAILS: 'moderator@example.test' };
-const server = await import(new URL(`file:///${resolve(generated, 'server.mjs').replaceAll('\\', '/')}`));
-function request(path, method = 'GET', data, identity = 'a', options = {}) {
+globalThis.__loopbackTestEnv = { DB: database, MODERATOR_EMAILS: "moderator@example.test" };
+const server = await import(
+  new URL(`file:///${resolve(generated, "server.mjs").replaceAll("\\", "/")}`)
+);
+// Synthetic identities sign in the same way real users do: a session row plus a cookie.
+const sessionTokens = new Map();
+function sessionCookie(identity, email) {
+  const key = identity + "|" + email;
+  if (!sessionTokens.has(key)) {
+    const token = "synthetic-session-" + sessionTokens.size + "-" + identity;
+    const now = new Date().toISOString();
+    const later = new Date(Date.now() + 86400000).toISOString();
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, email, name, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email = excluded.email",
+      )
+      .run(`synthetic-user-${identity}`, email, `Test ${identity}`, now, now);
+    sqlite
+      .prepare(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(
+        createHash("sha256").update(token).digest("hex"),
+        `synthetic-user-${identity}`,
+        now,
+        later,
+      );
+    sessionTokens.set(key, token);
+  }
+  return "__Host-loopback_session=" + sessionTokens.get(key);
+}
+function request(path, method = "GET", data, identity = "a", options = {}) {
   const headers = new Headers({ ...options.headers });
   if (identity) {
-    headers.set('oai-authenticated-user-id', `synthetic-user-${identity}`);
-    headers.set('oai-authenticated-user-email', identity === 'mod' ? 'moderator@example.test' : `${identity}@example.test`);
-    headers.set('oai-authenticated-user-full-name', `Test ${identity}`);
+    const email =
+      options.email ?? (identity === "mod" ? "moderator@example.test" : `${identity}@example.test`);
+    headers.set("Cookie", sessionCookie(identity, email));
   }
-  if (data !== undefined) headers.set('Content-Type', 'application/json');
-  return new Request(`https://loopback.example.test${path}`, { method, headers, ...(data !== undefined ? { body: JSON.stringify(data) } : {}) });
+  if (data !== undefined) headers.set("Content-Type", "application/json");
+  return new Request(`https://loopback.example.test${path}`, {
+    method,
+    headers,
+    ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+  });
 }
 let checks = 0;
 async function call(name, req, id, status = 200) {
   const response = await server.api(() => server[name](req, ...(id ? [id] : [])));
-  assert.equal(response.status, status, `${name} response: ${await response.clone().text()}`); checks++;
-  assert.match(response.headers.get('Cache-Control'), /no-store/); checks++;
+  assert.equal(response.status, status, `${name} response: ${await response.clone().text()}`);
+  checks++;
+  assert.match(response.headers.get("Cache-Control"), /no-store/);
+  checks++;
   return response.json();
 }
 const entry = {
-  company: 'Synthetic hiring team', role: 'Product analyst', stage: 'Interviewing', coordinator: 'Synthetic coordinator',
-  linkedinUrl: 'https://in.linkedin.com/in/synthetic-contact/?tracking=example#section', agency: 'Synthetic agency', channel: 'WhatsApp',
-  appliedDate: '2026-12-01', lastContact: '2026-12-05', nextUpdate: '2026-12-09', notes: 'PRIVATE-NOTE-MARKER',
-  events: [{ id: 'test-event-001', date: '2026-12-05', title: 'Interview completed', detail: 'PRIVATE-TIMELINE-MARKER' }],
+  company: "Synthetic hiring team",
+  role: "Product analyst",
+  stage: "Interviewing",
+  coordinator: "Synthetic coordinator",
+  linkedinUrl: "https://in.linkedin.com/in/synthetic-contact/?tracking=example#section",
+  agency: "Synthetic agency",
+  channel: "WhatsApp",
+  appliedDate: "2026-12-01",
+  lastContact: "2026-12-05",
+  nextUpdate: "2026-12-09",
+  notes: "PRIVATE-NOTE-MARKER",
+  events: [
+    {
+      id: "test-event-001",
+      date: "2026-12-05",
+      title: "Interview completed",
+      detail: "PRIVATE-TIMELINE-MARKER",
+    },
+  ],
 };
-await call('listProcesses', request('/api/processes', 'GET', undefined, null), undefined, 401);
-await call('createProcess', request('/api/processes', 'POST', entry, null), undefined, 401);
-await call('createProcess', request('/api/processes', 'POST', entry, 'a', { headers: { Origin: 'https://hostile.example.test' } }), undefined, 403);
-await call('createProcess', request('/api/processes', 'POST', { ...entry, linkedinUrl: 'javascript:alert(1)' }), undefined, 400);
-await call('createProcess', request('/api/processes', 'POST', { ...entry, linkedinUrl: 'https://linkedin.com.hostile.test/in/a' }), undefined, 400);
-await call('createProcess', request('/api/processes', 'POST', { ...entry, appliedDate: '2026-02-30' }), undefined, 400);
-await call('createProcess', request('/api/processes', 'POST', { ...entry, isDemo: true }), undefined, 400);
-const { process: interviewRecord } = await call('createProcess', request('/api/processes', 'POST', entry), undefined, 201);
-assert.equal(interviewRecord.linkedinUrl, 'https://www.linkedin.com/in/synthetic-contact'); checks++;
-const patchTime={source:'Naukri',timeLog:[{date:'2026-01-01',activity:'Preparation',minutes:75}],interviewed:true}
-await call('updateProcess',request('/api/processes','PATCH',patchTime),interviewRecord.id)
-await call('updateProcess',request('/api/processes','PATCH',{timeLog:[{minutes:-1}]}),interviewRecord.id,400)
-const a = await call('listProcesses', request('/api/processes'));
-const b = await call('listProcesses', request('/api/processes', 'GET', undefined, 'b'));
-assert.equal(a.processes[0].timeLog[0].minutes,75);assert.equal(a.processes[0].source,"Naukri");assert.equal(a.processes.length, 1); assert.equal(b.processes.length, 0); checks += 2;
-await call('updateProcess', request(`/api/processes/${interviewRecord.id}`, 'PATCH', { notes: 'intrusion' }, 'b'), interviewRecord.id, 404);
-await call('deleteProcess', request(`/api/processes/${interviewRecord.id}`, 'DELETE', undefined, 'b'), interviewRecord.id, 404);
+await call("listProcesses", request("/api/processes", "GET", undefined, null), undefined, 401);
+await call("createProcess", request("/api/processes", "POST", entry, null), undefined, 401);
+await call(
+  "createProcess",
+  request("/api/processes", "POST", entry, "a", {
+    headers: { Origin: "https://hostile.example.test" },
+  }),
+  undefined,
+  403,
+);
+await call(
+  "createProcess",
+  request("/api/processes", "POST", { ...entry, linkedinUrl: "javascript:alert(1)" }),
+  undefined,
+  400,
+);
+await call(
+  "createProcess",
+  request("/api/processes", "POST", {
+    ...entry,
+    linkedinUrl: "https://linkedin.com.hostile.test/in/a",
+  }),
+  undefined,
+  400,
+);
+await call(
+  "createProcess",
+  request("/api/processes", "POST", { ...entry, appliedDate: "2026-02-30" }),
+  undefined,
+  400,
+);
+await call(
+  "createProcess",
+  request("/api/processes", "POST", { ...entry, isDemo: true }),
+  undefined,
+  400,
+);
+const { process: interviewRecord } = await call(
+  "createProcess",
+  request("/api/processes", "POST", entry),
+  undefined,
+  201,
+);
+assert.equal(interviewRecord.linkedinUrl, "https://www.linkedin.com/in/synthetic-contact");
+checks++;
+const patchTime = {
+  source: "Naukri",
+  timeLog: [{ date: "2026-01-01", activity: "Preparation", minutes: 75 }],
+  interviewed: true,
+};
+await call("updateProcess", request("/api/processes", "PATCH", patchTime), interviewRecord.id);
+await call(
+  "updateProcess",
+  request("/api/processes", "PATCH", { timeLog: [{ minutes: -1 }] }),
+  interviewRecord.id,
+  400,
+);
+const a = await call("listProcesses", request("/api/processes"));
+const b = await call("listProcesses", request("/api/processes", "GET", undefined, "b"));
+assert.equal(a.processes[0].timeLog[0].minutes, 75);
+assert.equal(a.processes[0].source, "Naukri");
+assert.equal(a.processes.length, 1);
+assert.equal(b.processes.length, 0);
+checks += 2;
+await call(
+  "updateProcess",
+  request(`/api/processes/${interviewRecord.id}`, "PATCH", { notes: "intrusion" }, "b"),
+  interviewRecord.id,
+  404,
+);
+await call(
+  "deleteProcess",
+  request(`/api/processes/${interviewRecord.id}`, "DELETE", undefined, "b"),
+  interviewRecord.id,
+  404,
+);
 
 const reviewDraft = {
-  processId: interviewRecord.id, rating: 4, promised: 'yes', onTime: 'yes', closure: 'ongoing', feedback: 'Generic',
-  title: 'A synthetic communication experience', comment: 'Specific synthetic feedback for testing the public snapshot.', period: 'December 2026',
-  company: 'FORGED-COMPANY', evidence: 'Verified', isDemo: false,
+  processId: interviewRecord.id,
+  rating: 4,
+  promised: "yes",
+  onTime: "yes",
+  closure: "ongoing",
+  feedback: "Generic",
+  title: "A synthetic communication experience",
+  comment: "Specific synthetic feedback for testing the public snapshot.",
+  period: "December 2026",
+  company: "FORGED-COMPANY",
+  evidence: "Verified",
+  isDemo: false,
 };
-await call('createReview', request('/api/reviews', 'POST', reviewDraft, 'b'), undefined, 404);
-await call('createReview', request('/api/reviews', 'POST', { ...reviewDraft, rating: 9 }), undefined, 400);
-const { review } = await call('createReview', request('/api/reviews', 'POST', reviewDraft), undefined, 201);
-assert.equal(review.company, entry.company); assert.equal(review.evidence, 'Self-reported'); checks += 2;
-await call('createReview', request('/api/reviews', 'POST', reviewDraft), undefined, 409);
-for(const actor of [null,'b']) {
- const locked=await call('listReviews',request('/api/reviews','GET',undefined,actor))
- assert.deepEqual(locked,{unlocked:false,reviews:[]}); checks++
+await call("createReview", request("/api/reviews", "POST", reviewDraft, "b"), undefined, 404);
+await call(
+  "createReview",
+  request("/api/reviews", "POST", { ...reviewDraft, rating: 9 }),
+  undefined,
+  400,
+);
+const { review } = await call(
+  "createReview",
+  request("/api/reviews", "POST", reviewDraft),
+  undefined,
+  201,
+);
+assert.equal(review.company, entry.company);
+assert.equal(review.evidence, "Self-reported");
+checks += 2;
+await call("createReview", request("/api/reviews", "POST", reviewDraft), undefined, 409);
+for (const actor of [null, "b"]) {
+  const locked = await call("listReviews", request("/api/reviews", "GET", undefined, actor));
+  assert.deepEqual(locked, { unlocked: false, reviews: [] });
+  checks++;
 }
-const other=await call('createProcess',request('/api/processes','POST',entry,'b'),undefined,201)
-assert.equal((await call('listReviews',request('/api/reviews','GET',undefined,'b'))).unlocked,false)
-await call('createReview',request('/api/reviews','POST',{...reviewDraft,processId:other.process.id},'b'),undefined,201)
-const publicResult = await call('listReviews', request('/api/reviews','GET',undefined,'b')); publicResult.reviews=publicResult.reviews.filter(x=>!x.mine);
+const other = await call(
+  "createProcess",
+  request("/api/processes", "POST", entry, "b"),
+  undefined,
+  201,
+);
+assert.equal(
+  (await call("listReviews", request("/api/reviews", "GET", undefined, "b"))).unlocked,
+  false,
+);
+await call(
+  "createReview",
+  request("/api/reviews", "POST", { ...reviewDraft, processId: other.process.id }, "b"),
+  undefined,
+  201,
+);
+const publicResult = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
+publicResult.reviews = publicResult.reviews.filter((x) => !x.mine);
 const publicText = JSON.stringify(publicResult);
-for (const marker of ['PRIVATE-NOTE-MARKER', 'PRIVATE-TIMELINE-MARKER', 'synthetic-user-a', 'a@example.test', 'FORGED-COMPANY','Naukri','Preparation']) {
-  assert.ok(!publicText.includes(marker), `Public records leaked ${marker}`); checks++;
+for (const marker of [
+  "PRIVATE-NOTE-MARKER",
+  "PRIVATE-TIMELINE-MARKER",
+  "synthetic-user-a",
+  "a@example.test",
+  "FORGED-COMPANY",
+  "Naukri",
+  "Preparation",
+]) {
+  assert.ok(!publicText.includes(marker), `Public records leaked ${marker}`);
+  checks++;
 }
-assert.equal(publicResult.reviews[0].processId, ''); assert.equal(publicResult.reviews[0].mine, false); checks += 2;
-await call('updateProcess', request(`/api/processes/${interviewRecord.id}`, 'PATCH', { coordinator: 'New private coordinator' }), interviewRecord.id);
-const snapshot = await call('listReviews', request('/api/reviews','GET',undefined,'b')); snapshot.reviews=snapshot.reviews.filter(x=>!x.mine);
-assert.equal(snapshot.reviews[0].coordinator, entry.coordinator); checks++;
-await call('updateReview', request(`/api/reviews/${review.id}`, 'PATCH', { comment: 'A deliberately edited synthetic public experience.' }, 'b'), review.id, 404);
-await call('deleteReview', request(`/api/reviews/${review.id}`, 'DELETE', undefined, 'b'), review.id, 404);
-await call('updateReview', request(`/api/reviews/${review.id}`, 'PATCH', { comment: 'A deliberately edited synthetic public experience.' }), review.id);
-const refreshed = await call('listReviews', request('/api/reviews','GET',undefined,'b')); refreshed.reviews=refreshed.reviews.filter(x=>!x.mine);
-assert.equal(refreshed.reviews[0].coordinator, 'New private coordinator'); checks++;
+assert.equal(publicResult.reviews[0].processId, "");
+assert.equal(publicResult.reviews[0].mine, false);
+checks += 2;
+await call(
+  "updateProcess",
+  request(`/api/processes/${interviewRecord.id}`, "PATCH", {
+    coordinator: "New private coordinator",
+  }),
+  interviewRecord.id,
+);
+const snapshot = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
+snapshot.reviews = snapshot.reviews.filter((x) => !x.mine);
+assert.equal(snapshot.reviews[0].coordinator, entry.coordinator);
+checks++;
+await call(
+  "updateReview",
+  request(
+    `/api/reviews/${review.id}`,
+    "PATCH",
+    { comment: "A deliberately edited synthetic public experience." },
+    "b",
+  ),
+  review.id,
+  404,
+);
+await call(
+  "deleteReview",
+  request(`/api/reviews/${review.id}`, "DELETE", undefined, "b"),
+  review.id,
+  404,
+);
+await call(
+  "updateReview",
+  request(`/api/reviews/${review.id}`, "PATCH", {
+    comment: "A deliberately edited synthetic public experience.",
+  }),
+  review.id,
+);
+const refreshed = await call("listReviews", request("/api/reviews", "GET", undefined, "b"));
+refreshed.reviews = refreshed.reviews.filter((x) => !x.mine);
+assert.equal(refreshed.reviews[0].coordinator, "New private coordinator");
+checks++;
 
-await call('deleteProcess',request('/api/processes','DELETE',undefined,'b'),other.process.id)
-assert.equal((await call('listReviews',request('/api/reviews','GET',undefined,'b'))).unlocked,false)
-await call('createReport', request('/api/reports', 'POST', { reviewId: review.id, reason: 'Synthetic report requiring moderator inspection.' }, 'b'), undefined, 201);
-const ownReports = await call('listReports', request('/api/reports', 'GET', undefined, 'b'));
-assert.equal(ownReports.reports.length, 1); checks++;
-assert.equal(server.session(request('/api/session', 'GET', undefined, 'mod')).isModerator, true); checks++;
-assert.notEqual(server.session(request('/api/session')).isModerator, true); checks++;
+await call("deleteProcess", request("/api/processes", "DELETE", undefined, "b"), other.process.id);
+assert.equal(
+  (await call("listReviews", request("/api/reviews", "GET", undefined, "b"))).unlocked,
+  false,
+);
+await call(
+  "createReport",
+  request(
+    "/api/reports",
+    "POST",
+    { reviewId: review.id, reason: "Synthetic report requiring moderator inspection." },
+    "b",
+  ),
+  undefined,
+  201,
+);
+const ownReports = await call("listReports", request("/api/reports", "GET", undefined, "b"));
+assert.equal(ownReports.reports.length, 1);
+checks++;
+assert.equal(
+  (await server.session(request("/api/session", "GET", undefined, "mod"))).isModerator,
+  true,
+);
+checks++;
+assert.notEqual((await server.session(request("/api/session"))).isModerator, true);
+checks++;
 // Remaining moderator behavior is checked only when the implementation exports it.
 if (server.resolveReport) {
-  const reports = await call('listReports', request('/api/reports', 'GET', undefined, 'mod'));
+  const reports = await call("listReports", request("/api/reports", "GET", undefined, "mod"));
   const reportId = reports.reports[0].id;
-  await call('resolveReport', request(`/api/reports/${reportId}`, 'PATCH', { action: 'hide' }, 'b'), reportId, 403);
-  await call('resolveReport', request(`/api/reports/${reportId}`, 'PATCH', { action: 'hide' }, 'mod'), reportId);
-  const hidden = await call('listReviews', request('/api/reviews', 'GET', undefined, null));
-  assert.equal(hidden.reviews.length, 0); checks++;
+  await call(
+    "resolveReport",
+    request(`/api/reports/${reportId}`, "PATCH", { action: "hide" }, "b"),
+    reportId,
+    403,
+  );
+  await call(
+    "resolveReport",
+    request(`/api/reports/${reportId}`, "PATCH", { action: "hide" }, "mod"),
+    reportId,
+  );
+  const hidden = await call("listReviews", request("/api/reviews", "GET", undefined, null));
+  assert.equal(hidden.reviews.length, 0);
+  checks++;
 }
-await call('deleteProcess', request(`/api/processes/${interviewRecord.id}`, 'DELETE'), interviewRecord.id);
-const clean = await call('listProcesses', request('/api/processes'));
-assert.equal(clean.processes.length, 0); checks++;
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM reviews').get().n, 0); checks++;
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM reports').get().n, 0); checks++;
-const m=(actor,data,status=200)=>call('managers',request('/api/managers',data?'POST':'GET',data,actor),undefined,status)
-const entryM={name:'Test Lead',company:'Test Employer',direct:true,vote:'Mixed',note:'Provided clear objectives each week.',clarity:'Usually',feedback:'Sometimes',autonomy:'Unsure',workload:'Rarely'}
-await m(null,entryM,401)
-await m('a',{...entryM,direct:false},400)
-for(const actor of ['a','b','c'])await m(actor,entryM)
-await m('a',entryM,409)
-const second=request('/api/managers','POST',entryM,'alias')
-second.headers.set('oai-authenticated-user-email','A@example.test')
-await call('managers',second,undefined,409)
-const queue=(await m('mod')).queue
-assert.equal(queue.length,3);assert.ok(queue.every(r=>r.similar))
-await m('b',{action:'approve',id:queue[0].id},403)
-for(const item of queue){
- assert.equal((await m(null)).reviews.length,0)
- await m('mod',{action:'approve',id:item.id})
+await call(
+  "deleteProcess",
+  request(`/api/processes/${interviewRecord.id}`, "DELETE"),
+  interviewRecord.id,
+);
+const clean = await call("listProcesses", request("/api/processes"));
+assert.equal(clean.processes.length, 0);
+checks++;
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM reviews").get().n, 0);
+checks++;
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM reports").get().n, 0);
+checks++;
+const m = (actor, data, status = 200) =>
+  call("managers", request("/api/managers", data ? "POST" : "GET", data, actor), undefined, status);
+const entryM = {
+  name: "Test Lead",
+  company: "Test Employer",
+  direct: true,
+  vote: "Mixed",
+  note: "Provided clear objectives each week.",
+  clarity: "Usually",
+  feedback: "Sometimes",
+  autonomy: "Unsure",
+  workload: "Rarely",
+};
+await m(null, entryM, 401);
+await m("a", { ...entryM, direct: false }, 400);
+for (const actor of ["a", "b", "c"]) await m(actor, entryM);
+await m("a", entryM, 409);
+const second = request("/api/managers", "POST", entryM, "alias", { email: "A@example.test" });
+await call("managers", second, undefined, 409);
+const queue = (await m("mod")).queue;
+assert.equal(queue.length, 3);
+assert.ok(queue.every((r) => r.similar));
+await m("b", { action: "approve", id: queue[0].id }, 403);
+for (const item of queue) {
+  assert.equal((await m(null)).reviews.length, 0);
+  await m("mod", { action: "approve", id: item.id });
 }
-assert.equal((await m(null)).reviews.length,0)
-assert.equal((await m('a')).mine.length,1)
-assert.equal((await m('a')).reviews.length,0)
-const contributor=await call('createProcess',request('/api/processes','POST',entry,'d'),undefined,201)
-const shared=await call('createReview',request('/api/reviews','POST',{...reviewDraft,processId:contributor.process.id},'d'),undefined,201)
-const pub=await m('d')
-assert.equal(pub.reviews.length,3)
-assert.ok(!JSON.stringify(pub).includes('synthetic-user'))
-assert.equal(pub.queue.length,0)
-await m('a',{action:'remove',id:(await m('a')).mine[0].id})
-assert.equal((await m(null)).reviews.length,0)
-assert.equal((await m('d')).reviews.length,0)
-await call('deleteReview',request('/api/reviews','DELETE',undefined,'d'),shared.review.id)
-assert.equal((await m('d')).unlocked,false)
-const sendBeta=(actor,payload,method='POST',status=200)=>call('beta',request('/api/beta',method,payload,actor),undefined,status)
-const browser=crypto.randomUUID(),hit={browser,feature:'journal'}
-await sendBeta(null,undefined,'GET',401)
-await sendBeta('a',undefined,'GET',403)
-await sendBeta(null,{...hit,feature:'private data'},'POST',400)
-await sendBeta(null,hit)
-await sendBeta('a',hit)
-await sendBeta('mod',hit)
-await sendBeta('a',{...hit,feature:'analytics'})
-await sendBeta(null,{...hit,kind:'Idea',message:'Synthetic feedback'},'POST',201)
-const stats=await sendBeta('mod',undefined,'GET')
-assert.equal(stats.totals.browsers,1)
-assert.equal(stats.totals.accounts,1)
-assert.equal(stats.features[0].hits,2)
-assert.equal(stats.feedback.length,1)
-assert.ok(!JSON.stringify(stats).includes(browser))
-assert.ok(!JSON.stringify(stats).includes('synthetic-user'))
-const mark={id:stats.feedback[0].id,done:true}
-await sendBeta('a',mark,'PATCH',403)
-await sendBeta('mod',mark,'PATCH')
-assert.equal((await sendBeta('mod',undefined,'GET')).inventory.open,0)
-checks+=7
+assert.equal((await m(null)).reviews.length, 0);
+assert.equal((await m("a")).mine.length, 1);
+assert.equal((await m("a")).reviews.length, 0);
+const contributor = await call(
+  "createProcess",
+  request("/api/processes", "POST", entry, "d"),
+  undefined,
+  201,
+);
+const shared = await call(
+  "createReview",
+  request("/api/reviews", "POST", { ...reviewDraft, processId: contributor.process.id }, "d"),
+  undefined,
+  201,
+);
+const pub = await m("d");
+assert.equal(pub.reviews.length, 3);
+assert.ok(!JSON.stringify(pub).includes("synthetic-user"));
+assert.equal(pub.queue.length, 0);
+await m("a", { action: "remove", id: (await m("a")).mine[0].id });
+assert.equal((await m(null)).reviews.length, 0);
+assert.equal((await m("d")).reviews.length, 0);
+await call("deleteReview", request("/api/reviews", "DELETE", undefined, "d"), shared.review.id);
+assert.equal((await m("d")).unlocked, false);
+const sendBeta = (actor, payload, method = "POST", status = 200) =>
+  call("beta", request("/api/beta", method, payload, actor), undefined, status);
+const browser = crypto.randomUUID(),
+  hit = { browser, feature: "journal" };
+await sendBeta(null, undefined, "GET", 401);
+await sendBeta("a", undefined, "GET", 403);
+await sendBeta(null, { ...hit, feature: "private data" }, "POST", 400);
+await sendBeta(null, hit);
+await sendBeta("a", hit);
+await sendBeta("mod", hit);
+await sendBeta("a", { ...hit, feature: "analytics" });
+await sendBeta(null, { ...hit, kind: "Idea", message: "Synthetic feedback" }, "POST", 201);
+const stats = await sendBeta("mod", undefined, "GET");
+assert.equal(stats.totals.browsers, 1);
+assert.equal(stats.totals.accounts, 1);
+assert.equal(stats.features[0].hits, 2);
+assert.equal(stats.feedback.length, 1);
+assert.ok(!JSON.stringify(stats).includes(browser));
+assert.ok(!JSON.stringify(stats).includes("synthetic-user"));
+const mark = { id: stats.feedback[0].id, done: true };
+await sendBeta("a", mark, "PATCH", 403);
+await sendBeta("mod", mark, "PATCH");
+assert.equal((await sendBeta("mod", undefined, "GET")).inventory.open, 0);
+checks += 7;
 {
-const first={kind:"Technical",minutes:40,result:"Qualified",feedback:"Actionable",people:[{name:"Synthetic A",conduct:"Respectful",balance:"Flexible hours",rating:5}]}
-const second={...first,kind:"Panel",minutes:70,result:"No response",feedback:"Requested, no reply",people:[{...first.people[0],name:"Synthetic B",rating:2},{...first.people[0],name:"Synthetic C",rating:3}]}
-const entry8={...entry,rounds:[first,second],hrRating:1,extraMinutes:80,elapsedDays:16,result:"No response",quality:"Requested, no reply"}
-const save8=await call("createProcess",request("/api/processes","POST",entry8,"rounds"),undefined,201)
-const record8=save8.process
-assert.equal(record8.rounds.length,2)
-assert.equal(record8.rounds[1].people[1].rating,3)
-assert.equal(record8.hrRating,1)
-const {estimate}=await import(new URL('./types.mjs',new URL('file:///'+resolve(generated,'server.mjs').replaceAll('\\','/'))))
-assert.equal(estimate(record8),190)
-for(const change of [{hrRating:6},{rounds:[{...first,minutes:-1}]},{rounds:[{...second,people:[{...first.people[0],rating:8}]}]},{elapsedDays:2.5}]){
- await call("createProcess",request("/api/processes","POST",{...entry8,...change},"rounds"),undefined,400)
-}
-const newDraft={...reviewDraft,processId:record8.id,feedback:"Disputed",rating:1}
-const privateOnly=(await call("createReview",request("/api/reviews","POST",newDraft,"rounds"),undefined,201)).review
-assert.equal(privateOnly.rounds.length,0)
-const shared8=(await call("updateReview",request("/api/reviews","PATCH",{...newDraft,shareRounds:true},"rounds"),privateOnly.id)).review
-assert.equal(shared8.rounds[0].people[0].rating,5)
-assert.equal(shared8.rounds[1].result,"No response")
-assert.equal(shared8.rounds[0].minutes,0)
-assert.equal(shared8.elapsedDays,undefined)
-assert.equal(shared8.extraMinutes,undefined)
-await call("deleteProcess",request("/api/processes","DELETE",undefined,"rounds"),record8.id)
-const quick8=await call("createProcess",request("/api/processes","POST",{...entry8,quick:true,rounds:[]},"quick"),undefined,201)
-assert.equal(quick8.process.quick,true)
-assert.equal(estimate(quick8.process),80)
-await m('culture',{...entryM,company:"New team",advocacy:"Rarely",respect:"Sometimes",boundaries:"Usually"})
-assert.deepEqual((await m('culture')).mine[0].traits.slice(4),["Rarely","Sometimes","Usually"])
-checks+=13
+  const first = {
+    kind: "Technical",
+    minutes: 40,
+    result: "Qualified",
+    feedback: "Actionable",
+    people: [{ name: "Synthetic A", conduct: "Respectful", balance: "Flexible hours", rating: 5 }],
+  };
+  const second = {
+    ...first,
+    kind: "Panel",
+    minutes: 70,
+    result: "No response",
+    feedback: "Requested, no reply",
+    people: [
+      { ...first.people[0], name: "Synthetic B", rating: 2 },
+      { ...first.people[0], name: "Synthetic C", rating: 3 },
+    ],
+  };
+  const entry8 = {
+    ...entry,
+    rounds: [first, second],
+    hrRating: 1,
+    extraMinutes: 80,
+    elapsedDays: 16,
+    result: "No response",
+    quality: "Requested, no reply",
+  };
+  const save8 = await call(
+    "createProcess",
+    request("/api/processes", "POST", entry8, "rounds"),
+    undefined,
+    201,
+  );
+  const record8 = save8.process;
+  assert.equal(record8.rounds.length, 2);
+  assert.equal(record8.rounds[1].people[1].rating, 3);
+  assert.equal(record8.hrRating, 1);
+  const { estimate } = await import(
+    new URL(
+      "./types.mjs",
+      new URL("file:///" + resolve(generated, "server.mjs").replaceAll("\\", "/")),
+    )
+  );
+  assert.equal(estimate(record8), 190);
+  for (const change of [
+    { hrRating: 6 },
+    { rounds: [{ ...first, minutes: -1 }] },
+    { rounds: [{ ...second, people: [{ ...first.people[0], rating: 8 }] }] },
+    { elapsedDays: 2.5 },
+  ]) {
+    await call(
+      "createProcess",
+      request("/api/processes", "POST", { ...entry8, ...change }, "rounds"),
+      undefined,
+      400,
+    );
+  }
+  const newDraft = { ...reviewDraft, processId: record8.id, feedback: "Disputed", rating: 1 };
+  const privateOnly = (
+    await call("createReview", request("/api/reviews", "POST", newDraft, "rounds"), undefined, 201)
+  ).review;
+  assert.equal(privateOnly.rounds.length, 0);
+  const shared8 = (
+    await call(
+      "updateReview",
+      request("/api/reviews", "PATCH", { ...newDraft, shareRounds: true }, "rounds"),
+      privateOnly.id,
+    )
+  ).review;
+  assert.equal(shared8.rounds[0].people[0].rating, 5);
+  assert.equal(shared8.rounds[1].result, "No response");
+  assert.equal(shared8.rounds[0].minutes, 0);
+  assert.equal(shared8.elapsedDays, undefined);
+  assert.equal(shared8.extraMinutes, undefined);
+  await call("deleteProcess", request("/api/processes", "DELETE", undefined, "rounds"), record8.id);
+  const quick8 = await call(
+    "createProcess",
+    request("/api/processes", "POST", { ...entry8, quick: true, rounds: [] }, "quick"),
+    undefined,
+    201,
+  );
+  assert.equal(quick8.process.quick, true);
+  assert.equal(estimate(quick8.process), 80);
+  await m("culture", {
+    ...entryM,
+    company: "New team",
+    advocacy: "Rarely",
+    respect: "Sometimes",
+    boundaries: "Usually",
+  });
+  assert.deepEqual((await m("culture")).mine[0].traits.slice(4), [
+    "Rarely",
+    "Sometimes",
+    "Usually",
+  ]);
+  checks += 13;
 }
 
-if(process.argv.includes('--load')){
- const {createServer}=await import('node:http')
- const users=Array.from({length:50},(_,i)=>({id:'bench'+i,browser:crypto.randomUUID()}))
- for(const u of users)for(let i=0;i<10;i++)await server.createProcess(request('/api/processes','POST',entry,u.id))
- const http=createServer(async(req,res)=>{
-  const [,actor,route]=req.url.split('/')
-  const u=users[Number(actor)]
-  const write=route==='beta'||route==='createProcess'
-  const payload=route==='beta'?{browser:u.browser,feature:'journal'}:route==='createProcess'?entry:undefined
-  const result=await server.api(()=>server[route](request('/api/'+route,write?'POST':'GET',payload,u.id)))
-  res.writeHead(result.status,{'Content-Type':'application/json'});res.end(await result.text())
- })
- await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
- try{
- for(const concurrency of [10,25,50]){
- const ms=[],start=performance.now();let errors=0
- await Promise.all(users.slice(0,concurrency).map(async(u,i)=>{
- for(let j=0;j<20;j++){
- const route=['listProcesses','listReviews','managers','beta','createProcess'][j%5]
- const t=performance.now()
- try{const r=await fetch('http://127.0.0.1:'+http.address().port+'/'+i+'/'+route,{signal:AbortSignal.timeout(10000)});const body=await r.json()
- if(!r.ok||body.error||route==='listProcesses'&&body.processes.length<10||route==='beta'&&!body.ok||route==='createProcess'&&!body.process)errors++}catch{errors++}
- ms.push(performance.now()-t)
- }
- }))
- ms.sort((a,b)=>a-b)
- console.log(JSON.stringify({concurrency,requests:ms.length,errors,p95ms:Math.ceil(ms[Math.ceil(ms.length*.95)-1]),elapsedMs:Math.ceil(performance.now()-start)}))
- assert.equal(errors,0)
- }
- }finally{http.close()}
+// Independent sign-in: identity comes only from a valid session cookie.
+{
+  const auth = await import(
+    new URL(`file:///${resolve(generated, "auth.mjs").replaceAll("\\", "/")}`)
+  );
+  const spoofed = new Request("https://loopback.example.test/api/session", {
+    headers: {
+      "oai-authenticated-user-id": "synthetic-user-mod",
+      "oai-authenticated-user-email": "moderator@example.test",
+    },
+  });
+  assert.equal((await server.session(spoofed)).signedIn, false);
+  checks++;
+  await call("listProcesses", spoofed, undefined, 401);
+  const forged = new Request("https://loopback.example.test/api/session", {
+    headers: { Cookie: "__Host-loopback_session=not-a-real-token" },
+  });
+  assert.equal((await server.session(forged)).signedIn, false);
+  checks++;
+  const expiredToken = "synthetic-expired-session";
+  sqlite
+    .prepare(
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .run(
+      createHash("sha256").update(expiredToken).digest("hex"),
+      "synthetic-user-a",
+      "2020-01-01T00:00:00.000Z",
+      "2020-01-02T00:00:00.000Z",
+    );
+  const expired = new Request("https://loopback.example.test/api/session", {
+    headers: { Cookie: "__Host-loopback_session=" + expiredToken },
+  });
+  assert.equal((await server.session(expired)).signedIn, false);
+  checks++;
+  for (const [input, output] of [
+    ["/#journal", "/#journal"],
+    ["https://evil.example", "/"],
+    ["//evil.example", "/"],
+    ["/\\evil.example", "/"],
+    [null, "/"],
+  ]) {
+    assert.equal(auth.safeReturnTo(input), output);
+    checks++;
+  }
+  // Without Google credentials or a local dev flag, sign-in refuses instead of guessing.
+  const refused = await auth.signIn(new Request("https://loopback.example.test/signin"));
+  assert.equal(refused.status, 503);
+  checks++;
+  globalThis.__loopbackTestEnv.DEV_LOGIN = "1";
+  const remote = await auth.signIn(new Request("https://loopback.example.test/signin"));
+  assert.equal(remote.status, 503, "dev login must never work off localhost");
+  checks++;
+  const local = await auth.signIn(
+    new Request("http://localhost:5173/signin?return_to=%2F%23journal"),
+  );
+  assert.equal(local.status, 302);
+  assert.equal(local.headers.get("Location"), "/#journal");
+  const cookieValue = local.headers.get("Set-Cookie").match(/loopback_session=([^;]+)/)[1];
+  const localUser = await server.session(
+    new Request("http://localhost:5173/api/session", {
+      headers: { Cookie: "loopback_session=" + cookieValue },
+    }),
+  );
+  assert.equal(localUser.signedIn, true);
+  checks += 3;
+  const out = await auth.signOut(
+    new Request("http://localhost:5173/signout", {
+      headers: { Cookie: "loopback_session=" + cookieValue },
+    }),
+  );
+  assert.equal(out.status, 302);
+  const after = await server.session(
+    new Request("http://localhost:5173/api/session", {
+      headers: { Cookie: "loopback_session=" + cookieValue },
+    }),
+  );
+  assert.equal(after.signedIn, false);
+  checks += 2;
+  delete globalThis.__loopbackTestEnv.DEV_LOGIN;
+  globalThis.__loopbackTestEnv.GOOGLE_CLIENT_ID = "synthetic-client";
+  globalThis.__loopbackTestEnv.GOOGLE_CLIENT_SECRET = "synthetic-secret";
+  const google = await auth.signIn(new Request("https://loopback.example.test/signin"));
+  const location = new URL(google.headers.get("Location"));
+  assert.equal(location.origin, "https://accounts.google.com");
+  assert.equal(location.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(
+    location.searchParams.get("redirect_uri"),
+    "https://loopback.example.test/auth/callback",
+  );
+  checks += 3;
+  // A callback whose state does not match this browser's cookie is rejected (login CSRF).
+  const csrf = await auth.callback(
+    new Request(
+      "https://loopback.example.test/auth/callback?code=x&state=" +
+        location.searchParams.get("state"),
+    ),
+  );
+  assert.equal(csrf.status, 400);
+  checks++;
+  delete globalThis.__loopbackTestEnv.GOOGLE_CLIENT_ID;
+  delete globalThis.__loopbackTestEnv.GOOGLE_CLIENT_SECRET;
+}
+
+if (process.argv.includes("--load")) {
+  const { createServer } = await import("node:http");
+  const users = Array.from({ length: 50 }, (_, i) => ({
+    id: "bench" + i,
+    browser: crypto.randomUUID(),
+  }));
+  for (const u of users)
+    for (let i = 0; i < 10; i++)
+      await server.createProcess(request("/api/processes", "POST", entry, u.id));
+  const http = createServer(async (req, res) => {
+    const [, actor, route] = req.url.split("/");
+    const u = users[Number(actor)];
+    const write = route === "beta" || route === "createProcess";
+    const payload =
+      route === "beta"
+        ? { browser: u.browser, feature: "journal" }
+        : route === "createProcess"
+          ? entry
+          : undefined;
+    const result = await server.api(() =>
+      server[route](request("/api/" + route, write ? "POST" : "GET", payload, u.id)),
+    );
+    res.writeHead(result.status, { "Content-Type": "application/json" });
+    res.end(await result.text());
+  });
+  await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
+  try {
+    for (const concurrency of [10, 25, 50]) {
+      const ms = [],
+        start = performance.now();
+      let errors = 0;
+      await Promise.all(
+        users.slice(0, concurrency).map(async (u, i) => {
+          for (let j = 0; j < 20; j++) {
+            const route = ["listProcesses", "listReviews", "managers", "beta", "createProcess"][
+              j % 5
+            ];
+            const t = performance.now();
+            try {
+              const r = await fetch(
+                "http://127.0.0.1:" + http.address().port + "/" + i + "/" + route,
+                { signal: AbortSignal.timeout(10000) },
+              );
+              const body = await r.json();
+              if (
+                !r.ok ||
+                body.error ||
+                (route === "listProcesses" && body.processes.length < 10) ||
+                (route === "beta" && !body.ok) ||
+                (route === "createProcess" && !body.process)
+              )
+                errors++;
+            } catch {
+              errors++;
+            }
+            ms.push(performance.now() - t);
+          }
+        }),
+      );
+      ms.sort((a, b) => a - b);
+      console.log(
+        JSON.stringify({
+          concurrency,
+          requests: ms.length,
+          errors,
+          p95ms: Math.ceil(ms[Math.ceil(ms.length * 0.95) - 1]),
+          elapsedMs: Math.ceil(performance.now() - start),
+        }),
+      );
+      assert.equal(errors, 0);
+    }
+  } finally {
+    http.close();
+  }
 }
 
 sqlite.close();
-console.log(`PASS: ${checks} backend assertions covering auth, ownership, public privacy, validation, review snapshots, and cleanup.`);
+console.log(
+  `PASS: ${checks} backend assertions covering auth, ownership, public privacy, validation, review snapshots, and cleanup.`,
+);

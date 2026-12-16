@@ -3,7 +3,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Loopback · Recruiter, interviewer and manager reviews",
-  description: "Find out who follows up and how managers treat their teams. Share a hiring experience and track your interviews.",
+  description:
+    "Find out who follows up and how managers treat their teams. Share a hiring experience and track your interviews.",
   icons: {
     icon: "/favicon.svg",
     shortcut: "/favicon.svg",

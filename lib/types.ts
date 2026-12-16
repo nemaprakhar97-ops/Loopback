@@ -1,33 +1,156 @@
-export interface Interviewer {name:string;rating:number;conduct:string;balance:string}
-export interface Round {kind:string;result:string;feedback:string;minutes:number;people:Interviewer[]}
-export const RESULTS=["Awaiting decision","Qualified","Rejected","No response","On hold","Withdrew","Offer"] as const
-export const QUALITY=["Not recorded","Not provided","Generic","Actionable","Unclear or contradictory","Did not reflect the discussion","Requested, no reply","Not requested"] as const
-export const MANNERS=["Not recorded","Respectful","Neutral","Dismissive","Rude or interrupted"] as const
-export const BALANCE=["Not discussed","Clear boundaries","Flexible hours","Late hours expected","Weekend work expected","Unclear answer"] as const
-export const KINDS=["Interview","HR screening","Technical","Case study","Functional","Hiring manager","Leadership","Panel","Assignment"] as const
-export function estimate(p:Interview){return (p.extraMinutes||0)+(p.rounds||[]).reduce((a,b)=>a+b.minutes,0)}
+export interface Interviewer {
+  name: string;
+  rating: number;
+  conduct: string;
+  balance: string;
+}
+export interface Round {
+  kind: string;
+  result: string;
+  feedback: string;
+  minutes: number;
+  people: Interviewer[];
+}
+export const RESULTS = [
+  "Awaiting decision",
+  "Qualified",
+  "Rejected",
+  "No response",
+  "On hold",
+  "Withdrew",
+  "Offer",
+] as const;
+export const QUALITY = [
+  "Not recorded",
+  "Not provided",
+  "Generic",
+  "Actionable",
+  "Unclear or contradictory",
+  "Did not reflect the discussion",
+  "Requested, no reply",
+  "Not requested",
+] as const;
+export const MANNERS = [
+  "Not recorded",
+  "Respectful",
+  "Neutral",
+  "Dismissive",
+  "Rude or interrupted",
+] as const;
+export const BALANCE = [
+  "Not discussed",
+  "Clear boundaries",
+  "Flexible hours",
+  "Late hours expected",
+  "Weekend work expected",
+  "Unclear answer",
+] as const;
+export const KINDS = [
+  "Interview",
+  "HR screening",
+  "Technical",
+  "Case study",
+  "Functional",
+  "Hiring manager",
+  "Leadership",
+  "Panel",
+  "Assignment",
+] as const;
+export function estimate(p: Interview) {
+  return (p.extraMinutes || 0) + (p.rounds || []).reduce((a, b) => a + b.minutes, 0);
+}
 
-export type Stage = "Applied" | "Screening" | "Interviewing" | "Assignment" | "Offer" | "Rejected" | "Withdrawn";
+export type Stage =
+  "Applied" | "Screening" | "Interviewing" | "Assignment" | "Offer" | "Rejected" | "Withdrawn";
 export type Channel = "Email" | "WhatsApp" | "LinkedIn" | "Referral" | "Job portal" | "Other";
-export interface JournalEvent { id: string; date: string; title: string; detail: string }
+export interface JournalEvent {
+  id: string;
+  date: string;
+  title: string;
+  detail: string;
+}
 export interface Interview {
- rounds?:Round[]; extraMinutes?:number; elapsedDays?:number; hrRating?:number; quality?:string; result?:string; quick?:boolean;
- source?:string; interviewed?:boolean; offered?:boolean; timeLog?:{activity:string;date:string;minutes:number}[];
-  id: string; company: string; role: string; stage: Stage; coordinator: string;
-  linkedinUrl: string; agency: string; channel: Channel; appliedDate: string;
-  lastContact: string; nextUpdate: string; notes: string; events: JournalEvent[];
-  isDemo?: boolean; createdAt?: string; updatedAt?: string;
+  rounds?: Round[];
+  extraMinutes?: number;
+  elapsedDays?: number;
+  hrRating?: number;
+  quality?: string;
+  result?: string;
+  quick?: boolean;
+  source?: string;
+  interviewed?: boolean;
+  offered?: boolean;
+  timeLog?: { activity: string; date: string; minutes: number }[];
+  id: string;
+  company: string;
+  role: string;
+  stage: Stage;
+  coordinator: string;
+  linkedinUrl: string;
+  agency: string;
+  channel: Channel;
+  appliedDate: string;
+  lastContact: string;
+  nextUpdate: string;
+  notes: string;
+  events: JournalEvent[];
+  isDemo?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 export interface ExperienceReview {
- rounds?:Round[];
-  id: string; processId: string; company: string; role: string; coordinator: string;
-  linkedinUrl: string; agency: string; channel: Channel; period: string;
-  rating: number; promised: "yes" | "no"; onTime: "yes" | "no" | "not-applicable";
-  closure: "yes" | "no" | "ongoing"; feedback: "Actionable" | "Generic" | "None" | "Not requested" | "Disputed" | "Unclear" | "Requested, no reply";
-  outcome: Stage; title: string; comment: string; isDemo: boolean;
-  evidence: "Self-reported"; createdAt: string; mine?: boolean;
+  rounds?: Round[];
+  id: string;
+  processId: string;
+  company: string;
+  role: string;
+  coordinator: string;
+  linkedinUrl: string;
+  agency: string;
+  channel: Channel;
+  period: string;
+  rating: number;
+  promised: "yes" | "no";
+  onTime: "yes" | "no" | "not-applicable";
+  closure: "yes" | "no" | "ongoing";
+  feedback:
+    | "Actionable"
+    | "Generic"
+    | "None"
+    | "Not requested"
+    | "Disputed"
+    | "Unclear"
+    | "Requested, no reply";
+  outcome: Stage;
+  title: string;
+  comment: string;
+  isDemo: boolean;
+  evidence: "Self-reported";
+  createdAt: string;
+  mine?: boolean;
 }
-export interface Session { signedIn: boolean; name: string; email?: string; userId?: string; isModerator?: boolean }
-export const STAGES: Stage[] = ["Applied", "Screening", "Interviewing", "Assignment", "Offer", "Rejected", "Withdrawn"];
-export const CHANNELS: Channel[] = ["Email", "WhatsApp", "LinkedIn", "Referral", "Job portal", "Other"];
+export interface Session {
+  signedIn: boolean;
+  name: string;
+  email?: string;
+  userId?: string;
+  isModerator?: boolean;
+}
+export const STAGES: Stage[] = [
+  "Applied",
+  "Screening",
+  "Interviewing",
+  "Assignment",
+  "Offer",
+  "Rejected",
+  "Withdrawn",
+];
+export const CHANNELS: Channel[] = [
+  "Email",
+  "WhatsApp",
+  "LinkedIn",
+  "Referral",
+  "Job portal",
+  "Other",
+];
 export const CLOSED_STAGES: Stage[] = ["Offer", "Rejected", "Withdrawn"];

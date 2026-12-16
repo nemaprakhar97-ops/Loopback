@@ -1,0 +1,24 @@
+# Loopback: instructions for Claude
+
+Loopback is Prakhar Nema's independent, non-commercial project for job seekers in India. Positioning: **"Know who's worth your time before you invest it."** The tracker gives people a reason to join, community reviews give them a reason to return, and individual accountability is the identity.
+
+## Product rules
+
+- Three review levels: **Company** (hiring experience, responsiveness, efficiency), **Recruiter and HR agency** (communication, ghosting, feedback, accountability), **Interviewer and reporting manager** (conduct, leadership, culture, mentorship).
+- Company-level aggregates may be public. A named individual's ratings are public only after at least **5** credible, independent reviews (provisional threshold).
+- Give value before asking: tracker, ghosting detection, follow-up reminders, portal analytics and company insights work with zero contributions. At least one genuine contribution unlocks detailed community reviews.
+- No sale of individual review data. Loopback must not become another Glassdoor.
+- Manager leadership reviews require a self-declared direct report. Candidates may rate interview conduct only.
+- Private by default; explicit preview and consent before anything is shared. Private notes, timelines, dates, time logs and account identifiers never appear in shared reviews.
+- Fictional examples stay clearly labelled and separate. Never add fabricated reviews to production.
+- Don't present review volume, text similarity or an email address as proof of employment or independence.
+
+## Engineering rules
+
+- Identity comes only from `lib/auth.ts` sessions. Never trust request headers as identity.
+- Migrations in `drizzle/` are append-only. Never edit or delete an applied migration.
+- Run `npm run format:check`, `npm run typecheck`, `npm test` and `npm run build` before proposing a change.
+- When changing features, test anonymous, signed-in non-contributor, contributor and moderator access at the API boundary in `scripts/check-backend.mjs`.
+- Check narrow screens (320–390 px) for UI changes.
+- Use pull requests for significant changes. Ask Prakhar before production deploys, destructive database operations or anything that costs money.
+- Report clearly what changed, what ran, what was only simulated and what is unresolved.

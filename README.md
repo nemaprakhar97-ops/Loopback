@@ -1,50 +1,60 @@
 # Loopback
 
-A candidate-owned interview journal and community review prototype. Built as an independent passion project by Prakhar Nema.
+**Know who's worth your time before you invest it.**
 
-Loopback helps candidates track hiring processes wherever the conversations happen, then choose whether to share a structured first-hand experience. It does not require a recruiter, agency, or job portal to participate.
+Loopback helps job seekers in India track every hiring process in one place, spot when a recruiter has gone silent, and learn from other candidates' experiences of companies, recruiters, interviewers and managers. It is an independent, non-commercial community project by Prakhar Nema.
 
-## What the prototype does
+## What it does
 
-- Track companies, roles, stages, coordinators, LinkedIn profile URLs, agencies, communication channels, dates, private notes, and a timeline.
-- View upcoming and overdue updates, search records, switch views, and import/export CSV.
-- Preview an optional community review before publishing. The review contains a deliberate snapshot, rather than exposing private notes or the whole journal.
-- Separate communication ratings, feedback usefulness, and hiring outcome.
-- Browse recruiter and company experiences; distinguish fictional examples from self-reported contributions.
-- Sign in through the hosting platform to save real records to a user-scoped database. Anonymous visitors can explore the example workspace.
-- Edit or remove your own contributions and report a review. A configured moderator can inspect reports and hide reported content.
+- **Private tracker**: applications, rounds, interviewers, time invested, follow-up dates, CSV import/export.
+- **Personal analytics**: time per company and which job portal converts best.
+- **Community reviews**: recruiter and HR agency communication, interviewer conduct, and direct-report manager reviews. Reviews are self-reported, previewed before publishing, and anonymous to readers.
+- **Moderation and founder dashboard** for configured moderator accounts.
 
-## Important product boundaries
+Example data in the app is fictional and always labelled as such.
 
-An entered name or LinkedIn URL identifies the intended contact; it is not proof of an interaction. Real reviews are marked **Self-reported**. The app does not scrape LinkedIn, read WhatsApp, sync inboxes, send recruiter messages, or claim to verify silence across channels.
+## Stack
 
-The example workspace uses fictional people and organizations. Its records stay separate from real user records and are not evidence of product traction or real recruiting behavior.
+React 19 and TypeScript on [vinext](https://github.com/cloudflare/vinext) (Next.js App Router on Vite), deployed as a Cloudflare Worker with a Cloudflare D1 (SQLite) database. Sign-in is Google OpenID Connect implemented in `lib/auth.ts`, with sessions stored as hashed tokens in D1.
 
-The interview journal is private to the signed-in visitor. A published review can reveal an author's identity through its content even when their name is omitted. The preview asks contributors to check what they are sharing.
+## Run it locally
 
-## Development
-
-This project uses React, TypeScript, Vinext/Vite, a Cloudflare Worker, and Cloudflare D1. Hosted authentication is supplied by Sites; the app does not implement a second OAuth system.
+Requires Node 22.13 or newer (Node 24 recommended).
 
 ```sh
 npm ci
-npm run dev -- --port 5173
+cp .dev.vars.example .dev.vars      # enables a localhost-only dev sign-in
+npm run db:migrate:local            # applies drizzle/*.sql to a local D1
+npm run build && npm run preview    # serves the built Worker on http://localhost:8787
 ```
 
-For local authenticated testing, use the bundled loopback-only sign-in route `/signin-with-chatgpt?return_to=/`. Local identity is simulated by the development plugin, never the production Worker. Copy `.dev.vars.example` to `.dev.vars` for local moderator testing.
+Click **Sign in**: on localhost with `DEV_LOGIN=1` you are signed in as `dev@loopback.local` without Google. That shortcut is refused on any other host.
 
-Build the app with `npm run build`. Apply schema-only migrations in `drizzle/` to your local D1 database before testing real persistence. Hosted publication applies those same migrations.
+## Checks
 
-## Configuration
+```sh
+npm run format:check
+npm run typecheck
+npm test            # validation tests + 246 backend assertions against in-memory SQLite
+npm run test:load   # optional local load benchmark
+npm run build
+```
 
-`.openai/hosting.json` binds the Site and its `DB` database. `MODERATOR_EMAILS` is a comma-separated runtime secret holding the native-authenticated emails allowed to manage reports. No moderator is created from a signup, and an absent secret grants nobody moderation rights.
+CI runs all of these on every pull request.
 
-Keep `.dev.vars`, `.env` files, `.wrangler` state, credentials, and user data out of source control and shared source archives.
+## Deploying
 
-## Portfolio and partner demonstration
+Deploys are manual and gated. In GitHub: **Actions → Deploy to Cloudflare → Run workflow**, then approve the `production` environment. The workflow tests, builds, finds or creates the `loopback` D1 database, prints a D1 Time Travel restore point, applies new migrations, deploys and sets runtime secrets.
 
-The project explores whether a useful personal tracker can produce better community knowledge about hiring communication. A candidate can receive a rejection and still describe a respectful, timely process. The interface separates those concepts deliberately.
+Repository secrets it needs: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MODERATOR_EMAILS` (comma-separated).
 
-A sensible pilot would measure returning tracker users, processes kept up to date, voluntary review completion, contribution diversity, and moderator effort. The project currently makes no claims about adoption, partnerships, or measured impact. It is not affiliated with LinkedIn, Glassdoor, or any job portal.
+## Data and privacy rules
 
-Before operating a larger community, expand abuse controls, moderation operations, data lifecycle controls, accessibility testing, and scale testing based on actual pilot use.
+- Private journal fields (notes, timeline, dates, time logs) never appear in shared reviews.
+- Identity comes only from Loopback's own session cookie. Request headers are never trusted as identity.
+- Schema changes are append-only files in `drizzle/`. Never edit an applied migration.
+- Never add fabricated reviews to production. Tests use synthetic data only.
+
+## History
+
+Versions 1 to 8 were built with ChatGPT and hosted on ChatGPT Sites. Their commits are preserved at the start of this repository's history.

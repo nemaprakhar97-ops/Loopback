@@ -1,0 +1,19 @@
+// Cloudflare Worker configuration for Loopback.
+// The deploy workflow fills in the real D1 database_id at deploy time,
+// so the placeholder below is only used for local development.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "loopback",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "loopback",
+      "database_id": "00000000-0000-4000-8000-000000000000",
+      "migrations_dir": "drizzle",
+    },
+  ],
+}

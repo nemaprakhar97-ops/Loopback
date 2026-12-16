@@ -1,1 +1,9 @@
-MODERATOR_EMAILS=seedy@sites.test
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+# Passwordless sign-in that only works on localhost.
+DEV_LOGIN=1
+DEV_LOGIN_EMAIL=dev@loopback.local
+# Lets the local dev account open the moderator and founder screens.
+MODERATOR_EMAILS=dev@loopback.local
+# Optional: test real Google sign-in locally (redirect URI http://localhost:5173/auth/callback).
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
