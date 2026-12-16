@@ -564,6 +564,43 @@ checks += 7;
   checks += 13;
 }
 
+// Migration 0014 moves only ghosted records that were stored as "Interviewing".
+{
+  const now = new Date().toISOString();
+  const insert = sqlite.prepare(
+    "INSERT INTO interviews (id, owner_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+  );
+  insert.run(
+    "legacy-ghosted-1",
+    "legacy-owner",
+    JSON.stringify({ stage: "Interviewing", result: "No response" }),
+    now,
+    now,
+  );
+  insert.run(
+    "legacy-active-1",
+    "legacy-owner",
+    JSON.stringify({ stage: "Interviewing", result: "Qualified" }),
+    now,
+    now,
+  );
+  insert.run(
+    "legacy-rejected-1",
+    "legacy-owner",
+    JSON.stringify({ stage: "Rejected", result: "No response" }),
+    now,
+    now,
+  );
+  sqlite.exec(await readFile(resolve(root, "drizzle", "0014_no_reply_stage.sql"), "utf8"));
+  const stageOf = (id) =>
+    JSON.parse(sqlite.prepare("SELECT payload FROM interviews WHERE id = ?").get(id).payload).stage;
+  assert.equal(stageOf("legacy-ghosted-1"), "No reply");
+  assert.equal(stageOf("legacy-active-1"), "Interviewing");
+  assert.equal(stageOf("legacy-rejected-1"), "Rejected");
+  checks += 3;
+  sqlite.exec("DELETE FROM interviews WHERE owner_id = 'legacy-owner'");
+}
+
 // Independent sign-in: identity comes only from a valid session cookie.
 {
   const auth = await import(

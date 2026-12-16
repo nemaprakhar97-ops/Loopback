@@ -998,6 +998,10 @@ textarea::placeholder {
   background: #f7edf0;
   color: #bb8b9a;
 }
+.stage-no-reply {
+  background: #fbf1e4;
+  color: #b07a3c;
+}
 .stage-withdrawn {
   background: #f1eef2;
   color: #a79aae;
