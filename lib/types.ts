@@ -135,6 +135,8 @@ export interface ExperienceReview {
   evidence: "Self-reported";
   createdAt: string;
   mine?: boolean;
+  /** Set when a named person in this review is hidden until enough independent reviews exist. */
+  namesHidden?: boolean;
 }
 export interface Session {
   signedIn: boolean;

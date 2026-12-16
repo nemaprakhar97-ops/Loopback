@@ -2941,6 +2941,10 @@ textarea::placeholder {
   background: #7961c9;
   border-radius: 6px;
 }
+/* A meter where more is worse, such as processes that ended in silence. */
+.meter8-invert i {
+  background: #c98a4b;
+}
 @media (max-width: 650px) {
   .roundEntry .form-grid {
     grid-template-columns: 1fr;
