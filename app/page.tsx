@@ -55,6 +55,8 @@ import {
 import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
 import Directory from "@/components/loopback/directory";
+import CheckIns from "@/components/loopback/checkins";
+import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import { companyStats, type CompanyStats } from "@/lib/levels";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
@@ -533,6 +535,28 @@ export default function Home() {
       setFormError((error as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+  async function saveCheckIn(next: Interview, answer: CheckInAnswer) {
+    try {
+      if (next.isDemo) persistExamples(examples.map((p) => (p.id === next.id ? next : p)));
+      else {
+        const { process } = await api<{ process: Interview }>(`/api/processes/${next.id}`, {
+          method: "PATCH",
+          body: JSON.stringify(next),
+        });
+        setProcesses((prev) => prev.map((p) => (p.id === process.id ? process : p)));
+        track("checkin_" + answer);
+      }
+      notify(
+        answer === "replied"
+          ? "Reply recorded on the timeline."
+          : answer === "waiting"
+            ? "We'll ask again in 3 days."
+            : "Marked as no reply.",
+      );
+    } catch (error) {
+      notify((error as Error).message, true);
     }
   }
   async function addUpdate(e: FormEvent) {
@@ -1043,11 +1067,19 @@ export default function Home() {
               ) : (
                 btn("Explore examples", () => switchMode("demo"), "ghost")
               )}
+              <CheckIns
+                records={records}
+                save={saveCheckIn}
+                onGhosted={(process) => {
+                  if (process.isDemo) notify("Examples can't be shared. Try it with a real entry.");
+                  else startReview(process);
+                }}
+              />
               <div className="metric-grid">
                 {[
                   ["Applications", records.length],
                   ["Active", active.length],
-                  ["Follow-ups due", due.length],
+                  ["Waiting on a reply", checkIns(records, dateAt()).length],
                   ["Reviews shared", myReviewCount],
                 ].map(([name, n], i) => {
                   const Icon = [BriefcaseBusiness, Activity, Clock3, MessagesSquare][i];

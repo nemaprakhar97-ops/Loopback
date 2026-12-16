@@ -638,6 +638,9 @@ const actions = [
   "interviewer_opened",
   "quick_saved",
   "detailed_saved",
+  "checkin_replied",
+  "checkin_waiting",
+  "checkin_ghosted",
 ];
 async function fingerprint(value: string) {
   const bytes = await crypto.subtle.digest(
