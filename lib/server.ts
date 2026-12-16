@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import type { ExperienceReview, Interview, Session } from "./types";
+import { identify } from "./auth";
 import {
   ApiError,
   enumField,
@@ -23,7 +24,7 @@ interface StoredRow {
 type Handler = () => Promise<Response>;
 const NO_STORE = {
   "Cache-Control": "private, no-store, max-age=0",
-  Vary: "Cookie, OAI-Authenticated-User-Id",
+  Vary: "Cookie",
   "X-Content-Type-Options": "nosniff",
 };
 export function json(value: unknown, status = 200): Response {
@@ -48,49 +49,47 @@ function database(): D1Database {
   return env.DB;
 }
 
-export function session(request: Request): Session {
-  const userId = request.headers.get("oai-authenticated-user-id")?.trim();
-  if (!userId) return { signedIn: false, name: "Guest" };
-  let name = request.headers.get("oai-authenticated-user-full-name")?.trim() ?? "";
-  if (
-    name &&
-    request.headers.get("oai-authenticated-user-full-name-encoding") === "percent-encoded-utf-8"
-  ) {
-    try {
-      name = decodeURIComponent(name);
-    } catch {
-      name = "";
-    }
+const sessions = new WeakMap<Request, Promise<Session>>();
+
+/** The signed-in user, resolved once per request from Loopback's own session cookie. */
+export function session(request: Request): Promise<Session> {
+  let pending = sessions.get(request);
+  if (!pending) {
+    pending = identify(request).then((who): Session => {
+      if (!who) return { signedIn: false, name: "Guest" };
+      return {
+        signedIn: true,
+        userId: who.userId,
+        name: who.name || who.email.split("@")[0] || "Your workspace",
+        email: who.email,
+        isModerator: isModeratorEmail(who.email),
+      };
+    });
+    sessions.set(request, pending);
   }
-  const email = request.headers.get("oai-authenticated-user-email")?.trim() || undefined;
-  return {
-    signedIn: true,
-    userId,
-    name: name || email?.split("@")[0] || "Your workspace",
-    ...(email ? { email } : {}),
-    isModerator: moderator(request),
-  };
+  return pending;
 }
 
-function moderator(request: Request): boolean {
-  if (!request.headers.get("oai-authenticated-user-id")) return false;
-  const email = request.headers.get("oai-authenticated-user-email")?.trim().toLowerCase();
-  if (!email) return false;
+function isModeratorEmail(email: string): boolean {
   const allowed = (env.MODERATOR_EMAILS || "")
     .split(",")
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
-  return allowed.includes(email);
+  return allowed.includes(email.trim().toLowerCase());
 }
 
-function requireModerator(request: Request): void {
-  user(request);
-  if (!moderator(request))
+async function moderator(request: Request): Promise<boolean> {
+  return Boolean((await session(request)).isModerator);
+}
+
+async function requireModerator(request: Request): Promise<void> {
+  await user(request);
+  if (!(await moderator(request)))
     throw new ApiError(403, "Only the project moderator can resolve community reports.");
 }
 
-function user(request: Request): string {
-  const identity = session(request);
+async function user(request: Request): Promise<string> {
+  const identity = await session(request);
   if (!identity.signedIn || !identity.userId)
     throw new ApiError(401, "Sign in to save your private journal and contribute an experience.");
   if (identity.userId.length > 256) throw new ApiError(401, "Please sign in again.");
@@ -196,7 +195,7 @@ async function ownedReview(id: string, owner: string): Promise<StoredRow> {
 }
 
 export async function listProcesses(request: Request): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   const result = await database()
     .prepare(
       "SELECT id, owner_id, payload, created_at, updated_at FROM interviews WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 1000",
@@ -206,7 +205,7 @@ export async function listProcesses(request: Request): Promise<Response> {
   return json({ processes: result.results.map(interview) });
 }
 export async function createProcess(request: Request): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   const clean = validateInterview(await body(request));
   const db = database();
   const total = await db
@@ -229,7 +228,7 @@ export async function createProcess(request: Request): Promise<Response> {
   return json({ process: { ...clean, id, createdAt: now, updatedAt: now } }, 201);
 }
 export async function updateProcess(request: Request, id: string): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   const changes = await body(request);
   const existing = await ownedInterview(id, owner);
   const clean = validateInterview({ ...existing, ...changes, id: existing.id });
@@ -241,7 +240,7 @@ export async function updateProcess(request: Request, id: string): Promise<Respo
   return json({ process: { ...clean, id, createdAt: existing.createdAt, updatedAt: now } });
 }
 export async function deleteProcess(request: Request, id: string): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   sameOrigin(request);
   await ownedInterview(id, owner);
   const db = database();
@@ -268,7 +267,7 @@ async function contributed(owner?: string) {
   );
 }
 export async function listReviews(request: Request): Promise<Response> {
-  const viewer = session(request).userId;
+  const viewer = (await session(request)).userId;
   if (!(await contributed(viewer))) return json({ unlocked: false, reviews: [] });
   const result = await database()
     .prepare(
@@ -278,7 +277,7 @@ export async function listReviews(request: Request): Promise<Response> {
   return json({ unlocked: true, reviews: result.results.map((row) => review(row, viewer)) });
 }
 export async function createReview(request: Request): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   const input = await body(request);
   const clean = validateReview(input);
   const processId = recordId(input.processId);
@@ -322,7 +321,7 @@ export async function createReview(request: Request): Promise<Response> {
   return json({ review: { ...payload, id, processId, createdAt: now, mine: true } }, 201);
 }
 export async function updateReview(request: Request, id: string): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   const input = await body(request);
   const row = await ownedReview(id, owner);
   const existing = JSON.parse(row.payload);
@@ -348,7 +347,7 @@ export async function updateReview(request: Request, id: string): Promise<Respon
   });
 }
 export async function deleteReview(request: Request, id: string): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   sameOrigin(request);
   await ownedReview(id, owner);
   const db = database();
@@ -359,7 +358,7 @@ export async function deleteReview(request: Request, id: string): Promise<Respon
   return json({ ok: true });
 }
 export async function createReport(request: Request): Promise<Response> {
-  const owner = user(request);
+  const owner = await user(request);
   const input = await body(request);
   const reviewId = recordId(input.reviewId);
   const reason = textField(input.reason, "Report reason", 1500, 10, true);
@@ -379,8 +378,8 @@ export async function createReport(request: Request): Promise<Response> {
   return json({ ok: true }, 201);
 }
 export async function listReports(request: Request): Promise<Response> {
-  const owner = user(request);
-  if (!moderator(request)) {
+  const owner = await user(request);
+  if (!(await moderator(request))) {
     const result = await database()
       .prepare(
         "SELECT id, review_id AS reviewId, reason, status, created_at AS createdAt, resolved_at AS resolvedAt FROM reports WHERE owner_id = ? ORDER BY created_at DESC LIMIT 200",
@@ -409,7 +408,7 @@ export async function listReports(request: Request): Promise<Response> {
 }
 
 export async function resolveReport(request: Request, id: string): Promise<Response> {
-  requireModerator(request);
+  await requireModerator(request);
   const input = await body(request);
   const action = enumField(input.action, ["dismiss", "hide"] as const, "moderation action");
   const db = database();
@@ -470,7 +469,7 @@ function similarNotes(notes: string[]) {
 }
 export async function managers(request: Request) {
   const db = database(),
-    who = session(request);
+    who = await session(request);
   if (request.method === "GET") {
     const unlocked = await contributed(who.userId);
     if (!who.userId) return json({ unlocked: false, reviews: [], mine: [], queue: [] });
@@ -529,7 +528,7 @@ export async function managers(request: Request) {
         : [],
     });
   }
-  const owner = user(request),
+  const owner = await user(request),
     input = await body(request);
   if (input.action === "remove") {
     await db
@@ -537,7 +536,7 @@ export async function managers(request: Request) {
       .bind(recordId(input.id), owner)
       .run();
   } else if (input.action === "approve" || input.action === "hide" || input.action === "flag") {
-    if (input.action !== "flag") requireModerator(request);
+    if (input.action !== "flag") await requireModerator(request);
     const status =
       input.action === "approve" ? "approved" : input.action === "hide" ? "hidden" : "flagged";
     await db
@@ -625,10 +624,10 @@ async function fingerprint(value: string) {
 }
 export async function beta(request: Request) {
   const db = database(),
-    who = session(request);
+    who = await session(request);
   const today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
   if (request.method === "GET") {
-    requireModerator(request);
+    await requireModerator(request);
     const days = Number(new URL(request.url).searchParams.get("days")) || 7;
     if (![1, 7, 30].includes(days)) throw new ApiError(400, "Select a valid period.");
     const start = new Date(Date.parse(today) - (days - 1) * 86400000).toISOString().slice(0, 10);
@@ -673,7 +672,7 @@ export async function beta(request: Request) {
     });
   }
   if (request.method === "PATCH") {
-    requireModerator(request);
+    await requireModerator(request);
     const input = await body(request);
     if (typeof input.done !== "boolean") throw new ApiError(400, "Choose a status.");
     await db

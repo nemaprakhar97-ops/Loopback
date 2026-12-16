@@ -808,7 +808,7 @@ export default function Home() {
   const signin = (
     <a
       className="button primary"
-      href="/signin-with-chatgpt?return_to=%2F%23journal"
+      href="/signin?return_to=%2F%23journal"
       target="_top"
       onClick={() => switchMode("real")}
     >
@@ -934,11 +934,7 @@ export default function Home() {
             <>
               <h1 className="page-heading">Founder dashboard</h1>
               <p>Sign in with the moderator account to view activity and private feedback.</p>
-              <a
-                className="button primary"
-                target="_top"
-                href="/signin-with-chatgpt?return_to=%2F%23founder"
-              >
+              <a className="button primary" target="_top" href="/signin?return_to=%2F%23founder">
                 Sign in as moderator
               </a>
             </>
@@ -985,7 +981,7 @@ export default function Home() {
             {session.signedIn ? (
               <>
                 <span>{session.name}</span>
-                <a target="_top" href="/signout-with-chatgpt?return_to=/">
+                <a target="_top" href="/signout?return_to=/">
                   Sign out
                 </a>
               </>
@@ -1215,7 +1211,7 @@ export default function Home() {
                   Share one interview review to unlock real profiles. Private entries and examples
                   don’t count.{" "}
                   {!session.signedIn && (
-                    <a href="/signin-with-chatgpt?return_to=%2F%23review" target="_top">
+                    <a href="/signin?return_to=%2F%23review" target="_top">
                       Sign in to contribute
                     </a>
                   )}
@@ -1387,11 +1383,7 @@ export default function Home() {
           {loading ? (
             <p>Loading your interviews…</p>
           ) : !session.signedIn && mode === "real" ? (
-            <a
-              className="button primary"
-              target="_top"
-              href="/signin-with-chatgpt?return_to=%2F%23review"
-            >
+            <a className="button primary" target="_top" href="/signin?return_to=%2F%23review">
               Sign in to share an interview
             </a>
           ) : (

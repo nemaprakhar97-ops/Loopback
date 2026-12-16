@@ -8,3 +8,5 @@ components/ui
 package-lock.json
 app/managers/page-content.json
 app/cover.json
+.dev.vars
+.wrangler

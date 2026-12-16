@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import ts from "typescript";
+import { createHash } from "node:crypto";
 
 // Exercise the actual API implementation against SQLite using the D1 contract.
 // Runtime-only outputs and all synthetic test data stay outside source control.
@@ -12,6 +13,7 @@ await mkdir(resolve(generated, "backend"), { recursive: true });
 for (const [input, output] of [
   ["lib/types.ts", "types.mjs"],
   ["lib/backend/validation.ts", "backend/validation.mjs"],
+  ["lib/auth.ts", "auth.mjs"],
   ["lib/server.ts", "server.mjs"],
 ]) {
   const source = await readFile(resolve(root, input), "utf8");
@@ -73,15 +75,39 @@ globalThis.__loopbackTestEnv = { DB: database, MODERATOR_EMAILS: "moderator@exam
 const server = await import(
   new URL(`file:///${resolve(generated, "server.mjs").replaceAll("\\", "/")}`)
 );
+// Synthetic identities sign in the same way real users do: a session row plus a cookie.
+const sessionTokens = new Map();
+function sessionCookie(identity, email) {
+  const key = identity + "|" + email;
+  if (!sessionTokens.has(key)) {
+    const token = "synthetic-session-" + sessionTokens.size + "-" + identity;
+    const now = new Date().toISOString();
+    const later = new Date(Date.now() + 86400000).toISOString();
+    sqlite
+      .prepare(
+        "INSERT INTO users (id, email, name, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET email = excluded.email",
+      )
+      .run(`synthetic-user-${identity}`, email, `Test ${identity}`, now, now);
+    sqlite
+      .prepare(
+        "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+      )
+      .run(
+        createHash("sha256").update(token).digest("hex"),
+        `synthetic-user-${identity}`,
+        now,
+        later,
+      );
+    sessionTokens.set(key, token);
+  }
+  return "__Host-loopback_session=" + sessionTokens.get(key);
+}
 function request(path, method = "GET", data, identity = "a", options = {}) {
   const headers = new Headers({ ...options.headers });
   if (identity) {
-    headers.set("oai-authenticated-user-id", `synthetic-user-${identity}`);
-    headers.set(
-      "oai-authenticated-user-email",
-      identity === "mod" ? "moderator@example.test" : `${identity}@example.test`,
-    );
-    headers.set("oai-authenticated-user-full-name", `Test ${identity}`);
+    const email =
+      options.email ?? (identity === "mod" ? "moderator@example.test" : `${identity}@example.test`);
+    headers.set("Cookie", sessionCookie(identity, email));
   }
   if (data !== undefined) headers.set("Content-Type", "application/json");
   return new Request(`https://loopback.example.test${path}`, {
@@ -326,9 +352,12 @@ await call(
 const ownReports = await call("listReports", request("/api/reports", "GET", undefined, "b"));
 assert.equal(ownReports.reports.length, 1);
 checks++;
-assert.equal(server.session(request("/api/session", "GET", undefined, "mod")).isModerator, true);
+assert.equal(
+  (await server.session(request("/api/session", "GET", undefined, "mod"))).isModerator,
+  true,
+);
 checks++;
-assert.notEqual(server.session(request("/api/session")).isModerator, true);
+assert.notEqual((await server.session(request("/api/session"))).isModerator, true);
 checks++;
 // Remaining moderator behavior is checked only when the implementation exports it.
 if (server.resolveReport) {
@@ -378,8 +407,7 @@ await m(null, entryM, 401);
 await m("a", { ...entryM, direct: false }, 400);
 for (const actor of ["a", "b", "c"]) await m(actor, entryM);
 await m("a", entryM, 409);
-const second = request("/api/managers", "POST", entryM, "alias");
-second.headers.set("oai-authenticated-user-email", "A@example.test");
+const second = request("/api/managers", "POST", entryM, "alias", { email: "A@example.test" });
 await call("managers", second, undefined, 409);
 const queue = (await m("mod")).queue;
 assert.equal(queue.length, 3);
@@ -534,6 +562,110 @@ checks += 7;
     "Usually",
   ]);
   checks += 13;
+}
+
+// Independent sign-in: identity comes only from a valid session cookie.
+{
+  const auth = await import(
+    new URL(`file:///${resolve(generated, "auth.mjs").replaceAll("\\", "/")}`)
+  );
+  const spoofed = new Request("https://loopback.example.test/api/session", {
+    headers: {
+      "oai-authenticated-user-id": "synthetic-user-mod",
+      "oai-authenticated-user-email": "moderator@example.test",
+    },
+  });
+  assert.equal((await server.session(spoofed)).signedIn, false);
+  checks++;
+  await call("listProcesses", spoofed, undefined, 401);
+  const forged = new Request("https://loopback.example.test/api/session", {
+    headers: { Cookie: "__Host-loopback_session=not-a-real-token" },
+  });
+  assert.equal((await server.session(forged)).signedIn, false);
+  checks++;
+  const expiredToken = "synthetic-expired-session";
+  sqlite
+    .prepare(
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+    .run(
+      createHash("sha256").update(expiredToken).digest("hex"),
+      "synthetic-user-a",
+      "2020-01-01T00:00:00.000Z",
+      "2020-01-02T00:00:00.000Z",
+    );
+  const expired = new Request("https://loopback.example.test/api/session", {
+    headers: { Cookie: "__Host-loopback_session=" + expiredToken },
+  });
+  assert.equal((await server.session(expired)).signedIn, false);
+  checks++;
+  for (const [input, output] of [
+    ["/#journal", "/#journal"],
+    ["https://evil.example", "/"],
+    ["//evil.example", "/"],
+    ["/\\evil.example", "/"],
+    [null, "/"],
+  ]) {
+    assert.equal(auth.safeReturnTo(input), output);
+    checks++;
+  }
+  // Without Google credentials or a local dev flag, sign-in refuses instead of guessing.
+  const refused = await auth.signIn(new Request("https://loopback.example.test/signin"));
+  assert.equal(refused.status, 503);
+  checks++;
+  globalThis.__loopbackTestEnv.DEV_LOGIN = "1";
+  const remote = await auth.signIn(new Request("https://loopback.example.test/signin"));
+  assert.equal(remote.status, 503, "dev login must never work off localhost");
+  checks++;
+  const local = await auth.signIn(
+    new Request("http://localhost:5173/signin?return_to=%2F%23journal"),
+  );
+  assert.equal(local.status, 302);
+  assert.equal(local.headers.get("Location"), "/#journal");
+  const cookieValue = local.headers.get("Set-Cookie").match(/loopback_session=([^;]+)/)[1];
+  const localUser = await server.session(
+    new Request("http://localhost:5173/api/session", {
+      headers: { Cookie: "loopback_session=" + cookieValue },
+    }),
+  );
+  assert.equal(localUser.signedIn, true);
+  checks += 3;
+  const out = await auth.signOut(
+    new Request("http://localhost:5173/signout", {
+      headers: { Cookie: "loopback_session=" + cookieValue },
+    }),
+  );
+  assert.equal(out.status, 302);
+  const after = await server.session(
+    new Request("http://localhost:5173/api/session", {
+      headers: { Cookie: "loopback_session=" + cookieValue },
+    }),
+  );
+  assert.equal(after.signedIn, false);
+  checks += 2;
+  delete globalThis.__loopbackTestEnv.DEV_LOGIN;
+  globalThis.__loopbackTestEnv.GOOGLE_CLIENT_ID = "synthetic-client";
+  globalThis.__loopbackTestEnv.GOOGLE_CLIENT_SECRET = "synthetic-secret";
+  const google = await auth.signIn(new Request("https://loopback.example.test/signin"));
+  const location = new URL(google.headers.get("Location"));
+  assert.equal(location.origin, "https://accounts.google.com");
+  assert.equal(location.searchParams.get("code_challenge_method"), "S256");
+  assert.equal(
+    location.searchParams.get("redirect_uri"),
+    "https://loopback.example.test/auth/callback",
+  );
+  checks += 3;
+  // A callback whose state does not match this browser's cookie is rejected (login CSRF).
+  const csrf = await auth.callback(
+    new Request(
+      "https://loopback.example.test/auth/callback?code=x&state=" +
+        location.searchParams.get("state"),
+    ),
+  );
+  assert.equal(csrf.status, 400);
+  checks++;
+  delete globalThis.__loopbackTestEnv.GOOGLE_CLIENT_ID;
+  delete globalThis.__loopbackTestEnv.GOOGLE_CLIENT_SECRET;
 }
 
 if (process.argv.includes("--load")) {
