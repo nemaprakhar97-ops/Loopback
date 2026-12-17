@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import DeleteAccount from "@/components/legal/delete-account";
+
+export const metadata: Metadata = { title: "Privacy policy · Loopback" };
+
+export default function Privacy() {
+  return (
+    <main className="legal">
+      <a className="legal-back" href="/">
+        ← Back to Loopback
+      </a>
+      <h1>Privacy policy</h1>
+      <p className="legal-note">Last updated 17 December 2026</p>
+      <p>
+        Loopback is an independent, non-commercial community project by Prakhar Nema that helps job
+        seekers track hiring processes and share their experiences. This page explains what Loopback
+        stores and what it does with it.
+      </p>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li>
+          <b>From Google sign-in:</b> your name, email address and Google account identifier. We
+          don&apos;t receive your password, contacts or any other Google data.
+        </li>
+        <li>
+          <b>What you enter:</b> applications, interview rounds, notes, dates and time logs in your
+          private tracker, and any reviews or reports you choose to share.
+        </li>
+        <li>
+          <b>Usage counts:</b> which features are used each day, linked to a random browser ID and a
+          one-way hash of your account. We don&apos;t use advertising or third-party tracking. Your
+          browser&apos;s Do Not Track or Global Privacy Control setting turns this off.
+        </li>
+        <li>
+          <b>A sign-in cookie</b> that keeps you signed in for up to 30 days.
+        </li>
+      </ul>
+
+      <h2>Who can see it</h2>
+      <ul>
+        <li>Your tracker, notes, dates and time logs are private to you.</li>
+        <li>
+          A review is shared only after you preview it and confirm. Reviews are shown without your
+          name or email, but what you write could still identify you, so please check before you
+          share.
+        </li>
+        <li>
+          A named recruiter, interviewer or manager is shown only after enough different people have
+          reviewed them. Company-level scores are public.
+        </li>
+        <li>
+          The site moderator can see shared reviews, reports and feedback to keep the community
+          fair. Loopback keeps a private link between a review and its author so you can edit or
+          delete it, and so abuse can be handled.
+        </li>
+      </ul>
+
+      <h2>What we don&apos;t do</h2>
+      <ul>
+        <li>We don&apos;t sell, rent or share your data with anyone for money or marketing.</li>
+        <li>We don&apos;t show ads.</li>
+        <li>We don&apos;t read your email, LinkedIn, WhatsApp or job portal accounts.</li>
+      </ul>
+
+      <h2>Where it is stored</h2>
+      <p>
+        Data is stored on Cloudflare (Workers and D1), which hosts the site. Sign-in is handled by
+        Google. Both act only as service providers.
+      </p>
+
+      <h2 id="delete">Deleting your data</h2>
+      <p>
+        You can edit or delete any entry or review inside Loopback at any time. To delete your whole
+        account and everything linked to it, use the button below. Backups kept by the hosting
+        provider expire within 30 days.
+      </p>
+      <DeleteAccount />
+
+      <h2>Contact</h2>
+      <p>
+        Questions or requests: use the Feedback button on any Loopback page. If you&apos;re in
+        India, you have rights under the Digital Personal Data Protection Act, 2023, including
+        access, correction and erasure, and we&apos;ll honour them.
+      </p>
+    </main>
+  );
+}

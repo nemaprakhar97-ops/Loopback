@@ -3014,3 +3014,79 @@ textarea::placeholder {
   border-color: #d9d0f3;
   background: #f6f3fd;
 }
+
+/* Site footer and legal pages. */
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  justify-content: center;
+  padding: 28px 16px 90px;
+  font-size: 14px;
+  color: #7b7390;
+}
+.site-footer a {
+  color: #5b48a8;
+}
+.legal {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 20px 20px;
+  line-height: 1.6;
+  color: #272435;
+}
+.legal h1 {
+  font-family: Georgia, serif;
+  font-size: 36px;
+  margin: 16px 0 4px;
+}
+.legal h2 {
+  font-size: 20px;
+  margin: 28px 0 8px;
+}
+.legal ul {
+  list-style: disc;
+  padding-left: 20px;
+}
+.legal li {
+  margin-bottom: 6px;
+}
+.legal a {
+  color: #5b48a8;
+}
+.legal-back {
+  font-size: 14px;
+}
+.legal-note {
+  color: #7b7390;
+  font-size: 14px;
+}
+.legal-delete {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #ecd0d6;
+  background: #fdf5f6;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.legal-delete input {
+  display: block;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid #d6cfe6;
+  border-radius: 8px;
+  width: 100%;
+  max-width: 240px;
+}
+.legal-delete button {
+  justify-self: start;
+  background: #b3415a;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-weight: 600;
+}
+.legal-delete button:disabled {
+  opacity: 0.5;
+}

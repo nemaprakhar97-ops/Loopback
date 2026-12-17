@@ -696,6 +696,52 @@ checks += 7;
   checks += 2;
 }
 
+// Account deletion removes everything linked to the account and nobody else's data.
+{
+  const goner = await call(
+    "createProcess",
+    request("/api/processes", "POST", entry, "gone"),
+    undefined,
+    201,
+  );
+  await call(
+    "createReview",
+    request("/api/reviews", "POST", { ...reviewDraft, processId: goner.process.id }, "gone"),
+    undefined,
+    201,
+  );
+  const keeper = await call("listProcesses", request("/api/processes", "GET", undefined, "t2"));
+  await call(
+    "deleteAccount",
+    request("/api/account", "DELETE", { confirm: "nope" }, "gone"),
+    undefined,
+    400,
+  );
+  await call(
+    "deleteAccount",
+    request("/api/account", "DELETE", { confirm: "DELETE" }, null),
+    undefined,
+    401,
+  );
+  await call(
+    "deleteAccount",
+    request("/api/account", "DELETE", { confirm: "DELETE" }, "gone", {
+      headers: { Origin: "https://hostile.example.test" },
+    }),
+    undefined,
+    403,
+  );
+  await call("deleteAccount", request("/api/account", "DELETE", { confirm: "DELETE" }, "gone"));
+  const count = (sql) => sqlite.prepare(sql).get("synthetic-user-gone").n;
+  assert.equal(count("SELECT COUNT(*) n FROM interviews WHERE owner_id = ?"), 0);
+  assert.equal(count("SELECT COUNT(*) n FROM reviews WHERE owner_id = ?"), 0);
+  assert.equal(count("SELECT COUNT(*) n FROM sessions WHERE user_id = ?"), 0);
+  assert.equal(count("SELECT COUNT(*) n FROM users WHERE id = ?"), 0);
+  const after = await call("listProcesses", request("/api/processes", "GET", undefined, "t2"));
+  assert.equal(after.processes.length, keeper.processes.length);
+  checks += 5;
+}
+
 // Migration 0014 moves only ghosted records that were stored as "Interviewing".
 {
   const now = new Date().toISOString();

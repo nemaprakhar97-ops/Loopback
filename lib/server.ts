@@ -763,3 +763,31 @@ export async function beta(request: Request) {
     .run();
   return json({ ok: true });
 }
+
+/**
+ * Deletes everything Loopback holds for the signed-in account: private journal,
+ * shared reviews and the reports against them, manager reviews, reports the user
+ * filed, and the sign-in record. Usage counts keyed to the account are removed too.
+ */
+export async function deleteAccount(request: Request): Promise<Response> {
+  const owner = await user(request);
+  const input = await body(request);
+  if (input.confirm !== "DELETE")
+    throw new ApiError(400, "Type DELETE to confirm that your account should be removed.");
+  const db = database();
+  const accountHash = await fingerprint("account:" + owner);
+  await db.batch([
+    db
+      .prepare("DELETE FROM reports WHERE review_id IN (SELECT id FROM reviews WHERE owner_id = ?)")
+      .bind(owner),
+    db.prepare("DELETE FROM reports WHERE owner_id = ?").bind(owner),
+    db.prepare("DELETE FROM reviews WHERE owner_id = ?").bind(owner),
+    db.prepare("DELETE FROM interviews WHERE owner_id = ?").bind(owner),
+    db.prepare("DELETE FROM manager_reviews WHERE owner = ?").bind(owner),
+    db.prepare("DELETE FROM activity_daily WHERE account = ?").bind(accountHash),
+    db.prepare("DELETE FROM beta_feedback WHERE sender = ?").bind(accountHash),
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(owner),
+    db.prepare("DELETE FROM users WHERE id = ?").bind(owner),
+  ]);
+  return json({ ok: true });
+}
