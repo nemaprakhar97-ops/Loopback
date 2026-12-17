@@ -5,12 +5,12 @@ Changes to Loopback by pull request, newest first. Dates are India time. Why eac
 ## In review
 
 - **PR 8:** Recruiter reviews redesigned: Individual / HR agency switch, "% positive" scorecards with four meters, a detail page per recruiter or agency. Signed-out visitors see ratings and one review; signing in unlocks the rest.
-- **PR 7:** Closable sign-up pop-up for signed-out visitors, every 2 minutes on every page, plus a fixed "Sign up free" button and sign-up funnel events on the founder dashboard.
-- **PR 9:** This changelog, the product decisions log and the money ideas list.
 - **PR 12:** Top menu simplified. "Before joining" and "After joining" are now dropdowns (recruiter and interviewer reviews, share an interview, interview prep; manager reviews, review a manager). Tracker and Analytics stay as plain links. One shared menu for every page.
 
 ## 2026-12-17
 
+- **PR 9:** This changelog, the product decisions log and the money ideas list.
+- **PR 7:** Closable sign-up pop-up for signed-out visitors, every 2 minutes on every page, plus a fixed "Sign up free" button and sign-up funnel events on the founder dashboard.
 - **Deployed** to `loopback.nemaprakhar97.workers.dev` (first production deploy). Old chatgpt.site address now redirects here.
 - **PR 6:** Privacy policy, terms of use, and self-serve account deletion.
 - **PR 5:** GitHub Actions updated to v7 (Node 24 runtime).
