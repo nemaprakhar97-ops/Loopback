@@ -481,6 +481,9 @@ const mark = { id: stats.feedback[0].id, done: true };
 await sendBeta("a", mark, "PATCH", 403);
 await sendBeta("mod", mark, "PATCH");
 assert.equal((await sendBeta("mod", undefined, "GET")).inventory.open, 0);
+// Sign-up prompt funnel events are accepted from signed-out visitors.
+for (const feature of ["signup_prompt_shown", "signup_clicked", "signup_dismissed"])
+  await sendBeta(null, { browser: crypto.randomUUID(), feature });
 checks += 7;
 {
   const first = {

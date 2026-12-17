@@ -21,4 +21,5 @@ Loopback is Prakhar Nema's independent, non-commercial project for job seekers i
 - When changing features, test anonymous, signed-in non-contributor, contributor and moderator access at the API boundary in `scripts/check-backend.mjs`.
 - Check narrow screens (320–390 px) for UI changes.
 - Use pull requests for significant changes. Ask Prakhar before production deploys, destructive database operations or anything that costs money.
+- Keep `docs/decisions.md`, `CHANGELOG.md` and `docs/monetisation.md` current: record every decision and change discussed with Prakhar in the same pull request or a follow-up.
 - Report clearly what changed, what ran, what was only simulated and what is unresolved.

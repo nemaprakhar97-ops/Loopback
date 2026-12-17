@@ -25,6 +25,7 @@ export default function RootLayout({
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
         </footer>
+        <script src="/signup.js" defer />
       </body>
     </html>
   );
