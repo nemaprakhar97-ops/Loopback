@@ -55,6 +55,13 @@ Repository secrets it needs: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `G
 - Schema changes are append-only files in `drizzle/`. Never edit an applied migration.
 - Never add fabricated reviews to production. Tests use synthetic data only.
 
+## Project docs
+
+- [docs/decisions.md](docs/decisions.md): every product, privacy, hosting and business decision.
+- [CHANGELOG.md](CHANGELOG.md): what changed, by pull request.
+- [docs/monetisation.md](docs/monetisation.md): possible ways to make money, for discussion.
+- [docs/data-migration.md](docs/data-migration.md): the completed move from ChatGPT Sites.
+
 ## History
 
 Versions 1 to 8 were built with ChatGPT and hosted on ChatGPT Sites. Their commits are preserved at the start of this repository's history.
