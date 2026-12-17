@@ -203,17 +203,11 @@ function RecruiterDetail({
         {back}
         <h1 className="page-heading">Profile not available</h1>
         <div className="access-note">
-          {demo
-            ? "Share one genuine interview or manager review to read named recruiter and agency profiles."
-            : `This profile has no shared reviews yet, or fewer than ${NAMED_MIN} different people have reviewed this person.`}
-          {demo && (
-            <>
-              {" "}
-              <button className="button primary" onClick={contribute}>
-                Share an interview
-              </button>
-            </>
-          )}
+          This profile has no shared reviews yet, or fewer than {NAMED_MIN} different people have
+          reviewed this person. Been through their process?{" "}
+          <button className="button primary" onClick={contribute}>
+            Share an interview
+          </button>
         </div>
       </div>
     );
@@ -256,6 +250,14 @@ function RecruiterDetail({
         </section>
       )}
       <h2 className="detail8-h2">What candidates said</h2>
+      {p.reviews.some((r) => r.locked) && (
+        <div className="access-note">
+          You can read one review here. Sign up free to read all {n}.{" "}
+          <a href={"/signin?return_to=" + encodeURIComponent("/" + location.hash)} target="_top">
+            Sign up with Google
+          </a>
+        </div>
+      )}
       {p.reviews.map((r) => renderReview(r))}
     </div>
   );

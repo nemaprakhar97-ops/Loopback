@@ -129,3 +129,26 @@ export function companyStats(rows: OwnedReview[], min = COMPANY_MIN): CompanySta
     (a, b) => b.contributors - a.contributors || a.company.localeCompare(b.company),
   );
 }
+
+/**
+ * What a signed-out visitor sees: every rating, meter answer and basic fact,
+ * but the written title and comment of only one review per profile (the newest).
+ * A review belongs to its named recruiter, else its agency, else its company.
+ * The rest are sent without their text and marked locked, so the blur on
+ * screen hides nothing that was downloaded.
+ * Expects reviews newest first, after redactNamedPeople.
+ */
+export function previewForVisitors(reviews: ExperienceReview[]): ExperienceReview[] {
+  const seen = new Set<string>();
+  return reviews.map((review) => {
+    const key =
+      (recruiterKey(review) && "r:" + recruiterKey(review)) ||
+      (norm(review.agency) && "a:" + norm(review.agency)) ||
+      "c:" + norm(review.company);
+    if (!seen.has(key)) {
+      seen.add(key);
+      return review;
+    }
+    return { ...review, title: "", comment: "", locked: true };
+  });
+}

@@ -711,7 +711,7 @@ export default function Home() {
         );
         if (!reviewing.existing) track("recruiter_shared");
         await reloadFeed();
-        notify("Review shared. Recruiter and manager reviews are unlocked.");
+        notify("Review shared. Thank you for helping other candidates.");
       }
       setReviewing(null);
       navigate("community");
@@ -898,24 +898,54 @@ export default function Home() {
         </a>
       )}
       <span className="sample-pill">{r.isDemo ? "Fictional example" : "Self-reported"}</span>
-      <h3 className="review-title">{r.title}</h3>
-      <p className="review-comment">{r.comment}</p>
-      <div className="fact-grid">
-        {[
-          ["Update promised", r.promised],
-          ["On time", r.promised === "no" ? "N/A" : r.onTime],
-          ["Closure", r.closure],
-          ["Feedback", r.feedback],
-          ["Stage", r.outcome],
-        ].map(([k, v]) => (
-          <div className="fact-item" key={k}>
-            <small>{k}</small>
-            <div>{v}</div>
+      {r.locked ? (
+        <div className="locked8">
+          {/* Placeholder only: the server does not send a locked review's text. */}
+          <div className="locked8-blur" aria-hidden="true">
+            <h3 className="review-title">What this candidate went through</h3>
+            <p className="review-comment">
+              The written experience, the timeline of replies and the feedback this candidate got
+              are shown to signed-in members. Signing up is free and takes one click with Google.
+            </p>
           </div>
-        ))}
-      </div>
-      {!!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
-      {!preview && (
+          <div className="locked8-cta">
+            <b>Sign up free to read this review</b>
+            <a
+              className="button primary"
+              href={
+                "/signin?return_to=" +
+                encodeURIComponent("/" + (typeof location === "undefined" ? "" : location.hash))
+              }
+              target="_top"
+            >
+              Sign up with Google
+            </a>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h3 className="review-title">{r.title}</h3>
+          <p className="review-comment">{r.comment}</p>
+        </>
+      )}
+      {!r.locked && (
+        <div className="fact-grid">
+          {[
+            ["Update promised", r.promised],
+            ["On time", r.promised === "no" ? "N/A" : r.onTime],
+            ["Closure", r.closure],
+            ["Feedback", r.feedback],
+            ["Stage", r.outcome],
+          ].map(([k, v]) => (
+            <div className="fact-item" key={k}>
+              <small>{k}</small>
+              <div>{v}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!r.locked && !!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
+      {!preview && !r.locked && (
         <div className="actions">
           {r.mine ? (
             <>
@@ -1270,16 +1300,13 @@ export default function Home() {
                   {btn("Share an interview", contribute, "primary")}
                 </div>
               )}
-              {!loading && !unlocked && !recruiterRoute && (
+              {!loading && !session.signedIn && !recruiterRoute && (
                 <div className="access-note">
-                  Company scores are open to everyone. Share one genuine interview or manager review
-                  to read the detailed reviews and named profiles. Private entries and examples
-                  don’t count.{" "}
-                  {!session.signedIn && (
-                    <a href="/signin?return_to=%2F%23review" target="_top">
-                      Sign in to contribute
-                    </a>
-                  )}
+                  Ratings and scores are open to everyone. Sign up free to read every candidate
+                  review.{" "}
+                  <a href="/signin?return_to=%2F%23community" target="_top">
+                    Sign up with Google
+                  </a>
                 </div>
               )}
               {loading ? (
@@ -1287,8 +1314,9 @@ export default function Home() {
               ) : (
                 <Directory
                   key={String(unlocked)}
-                  data={unlocked ? reviews : exampleReviews}
-                  demo={!unlocked}
+                  // Real reviews are open to everyone (text needs sign-in); examples fill in until there are any.
+                  data={reviews.length ? reviews : exampleReviews}
+                  demo={!reviews.length}
                   // Real company scores are open to everyone; examples fill in until there are any.
                   companies={companies.companies.length ? companies.companies : exampleCompanies}
                   companiesDemo={!companies.companies.length}
@@ -1625,12 +1653,7 @@ export default function Home() {
         <Modal wide title={profile.title} onClose={() => setProfile(null)}>
           {profileReviews.map((r) => card(r))}
           {!profileReviews.length && (
-            <div className="access-note">
-              {unlocked
-                ? "No written reviews to show here yet."
-                : "Share one genuine interview or manager review to read the detailed reviews behind these scores."}{" "}
-              {!unlocked && btn("Share an interview", contribute, "primary")}
-            </div>
+            <div className="access-note">No written reviews to show here yet.</div>
           )}
         </Modal>
       )}
