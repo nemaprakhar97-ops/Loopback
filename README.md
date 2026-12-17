@@ -8,6 +8,7 @@ Loopback helps job seekers in India track every hiring process in one place, spo
 
 - **Private tracker**: applications, rounds, interviewers, time invested, follow-up dates, CSV import/export.
 - **Personal analytics**: time per company and which job portal converts best.
+- **Email import**: forward recruitment emails to a private address and Loopback reads application confirmations, interview invites, rejections and offers into the tracker, after you review them.
 - **Community reviews**: recruiter and HR agency communication, interviewer conduct, and direct-report manager reviews. Reviews are self-reported, previewed before publishing, and anonymous to readers.
 - **Moderation and founder dashboard** for configured moderator accounts.
 
@@ -46,7 +47,7 @@ CI runs all of these on every pull request.
 
 Deploys are manual and gated. In GitHub: **Actions → Deploy to Cloudflare → Run workflow**, then approve the `production` environment. The workflow tests, builds, finds or creates the `loopback` D1 database, prints a D1 Time Travel restore point, applies new migrations, deploys and sets runtime secrets.
 
-Repository secrets it needs: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MODERATOR_EMAILS` (comma-separated).
+Repository secrets it needs: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MODERATOR_EMAILS` (comma-separated), and optionally `INBOUND_DOMAIN` (the domain that receives forwarded recruitment emails; see [docs/email-import.md](docs/email-import.md)).
 
 ## Data and privacy rules
 
