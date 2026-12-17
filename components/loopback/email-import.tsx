@@ -18,7 +18,7 @@ interface Settings {
   confirmation: Confirmation | null;
   imports: Pending[];
 }
-type Provider = "gmail" | "outlook" | "icloud" | "other";
+type Provider = "gmail" | "outlook" | "icloud" | "other" | "button";
 
 async function call<T>(path: string, method = "GET", data?: unknown): Promise<T> {
   const response = await fetch(path, {
@@ -56,7 +56,37 @@ function Copy({ text, label }: { text: string; label: string }) {
   );
 }
 
+const MANIFEST = "/addins/outlook/manifest.xml";
+
 function Guide({ address, provider }: { address: string; provider: Provider }) {
+  if (provider === "button")
+    return (
+      <ol className="import-steps">
+        <li>
+          <b>Outlook</b> (outlook.com, new Outlook, Windows and Mac): open{" "}
+          <a href="https://aka.ms/olksideload" target="_blank" rel="noreferrer">
+            Outlook → Add-ins
+          </a>
+          , choose <b>My add-ins</b> → <b>Custom add-ins</b> → <b>Add a custom add-in</b> →{" "}
+          <b>Add from URL</b>, and paste this address:
+          <pre className="import-query">
+            {typeof location === "undefined" ? MANIFEST : location.origin + MANIFEST}
+          </pre>
+          <Copy
+            text={typeof location === "undefined" ? MANIFEST : location.origin + MANIFEST}
+            label="Copy add-in address"
+          />
+        </li>
+        <li>
+          Open any recruitment email, click <b>Apps</b> (or the <b>⋯</b> menu) →{" "}
+          <b>Send to Loopback</b>, paste your Loopback key once, then press <b>Send this email</b>.
+        </li>
+        <li>
+          <b>Gmail</b>: the Send to Loopback button is waiting for Google's review. Until then, use
+          the Gmail filter, or forward an email by hand.
+        </li>
+      </ol>
+    );
   if (provider === "gmail")
     return (
       <ol className="import-steps">
@@ -357,6 +387,10 @@ export default function EmailImport({
               Until then, nothing can be forwarded.
             </p>
           )}
+          <p className="email-import-address">
+            Your Loopback key, for the Send to Loopback button: <code>{settings.key}</code>{" "}
+            <Copy text={settings.key} label="Copy key" />
+          </p>
           <div className="tab-group" role="tablist">
             {(
               [
@@ -364,6 +398,7 @@ export default function EmailImport({
                 ["outlook", "Outlook / Hotmail"],
                 ["icloud", "iCloud"],
                 ["other", "Yahoo, Zoho, Proton"],
+                ["button", "Send to Loopback button"],
               ] as const
             ).map(([id, name]) => (
               <button
@@ -379,8 +414,8 @@ export default function EmailImport({
           </div>
           <Guide address={settings.address} provider={provider} />
           <p className="email-import-small">
-            Keep this address private. Anyone who has it can add emails to your review list, but
-            cannot read anything.{" "}
+            Keep this address and key private. Anyone who has them can add emails to your review
+            list, but cannot read anything.{" "}
             <button className="subtle-link" disabled={!!busy} onClick={() => change("reset")}>
               Get a new address
             </button>{" "}

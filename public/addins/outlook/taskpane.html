@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Send to Loopback</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <style>
+      body {
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: #241d3b;
+        margin: 0;
+        padding: 16px;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      h1 {
+        font-size: 17px;
+        margin: 0 0 8px;
+      }
+      p {
+        margin: 0 0 12px;
+      }
+      input {
+        font: inherit;
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid #d9d3ec;
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin: 4px 0 10px;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        border: 0;
+        border-radius: 10px;
+        padding: 9px 14px;
+        cursor: pointer;
+        background: #5b48a8;
+        color: #fff;
+      }
+      button.ghost {
+        background: #f1eefb;
+        color: #3d3363;
+      }
+      .status {
+        margin-top: 12px;
+      }
+      .error {
+        color: #a33a3a;
+      }
+      a {
+        color: #5b48a8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Send to Loopback</h1>
+    <section id="connect" hidden>
+      <p>
+        Paste your private Loopback key once. Find it in
+        <a href="/#journal" target="_blank" rel="noreferrer"
+          >Loopback → My applications → Email import</a
+        >.
+      </p>
+      <label for="key">Loopback key</label>
+      <input id="key" autocomplete="off" placeholder="lb-…" />
+      <button id="save">Save key</button>
+    </section>
+    <section id="send" hidden>
+      <p>
+        Adds this email to your Loopback review list. Nothing changes in your tracker until you add
+        it there.
+      </p>
+      <button id="go">Send this email</button>
+      <button id="forget" class="ghost">Change key</button>
+    </section>
+    <p id="status" class="status" role="status"></p>
+    <script>
+      // Reads only the open email, only when the user presses Send. The key stays in this browser.
+      const STORE = "loopback.key";
+      const $ = (id) => document.getElementById(id);
+      const say = (text, error) => {
+        $("status").textContent = text;
+        $("status").className = "status" + (error ? " error" : "");
+      };
+      const show = () => {
+        const key = localStorage.getItem(STORE);
+        $("connect").hidden = Boolean(key);
+        $("send").hidden = !key;
+      };
+      Office.onReady(() => {
+        show();
+        $("save").onclick = () => {
+          const key = $("key").value.trim().toLowerCase();
+          if (!/^lb-[a-z0-9]{8,40}$/.test(key))
+            return say("That doesn't look like a Loopback key. It starts with lb-.", true);
+          localStorage.setItem(STORE, key);
+          say("Connected to Loopback.");
+          show();
+        };
+        $("forget").onclick = () => {
+          localStorage.removeItem(STORE);
+          say("");
+          show();
+        };
+        $("go").onclick = () => {
+          const item = Office.context.mailbox.item;
+          $("go").disabled = true;
+          say("Sending…");
+          item.body.getAsync(Office.CoercionType.Text, async (result) => {
+            try {
+              const from = item.from
+                ? `${item.from.displayName || ""} <${item.from.emailAddress}>`
+                : "";
+              const response = await fetch("/api/inbound", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  key: localStorage.getItem(STORE),
+                  from,
+                  subject: item.subject || "",
+                  date: new Date(item.dateTimeCreated).toUTCString(),
+                  text:
+                    result.status === Office.AsyncResultStatus.Succeeded
+                      ? String(result.value).slice(0, 20000)
+                      : "",
+                }),
+              });
+              const data = await response.json().catch(() => ({}));
+              if (!response.ok)
+                say(data.error || "Loopback could not take this email. Please try again.", true);
+              else say(data.message || "Sent to Loopback.");
+            } catch {
+              say("Loopback could not be reached. Check your connection and try again.", true);
+            } finally {
+              $("go").disabled = false;
+            }
+          });
+        };
+      });
+    </script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # Email import
 
-Status: forwarding and review queue built (PR "Email import"). Send to Loopback buttons for Gmail and Outlook follow in a separate PR. Goes live once the email domain is bought and connected (steps below).
+Status: built in PR 10. Forwarding goes live once the email domain is bought and connected. The Outlook button works as soon as PR 10 is deployed. The Gmail button needs Google Workspace Marketplace review first (steps below).
 
 Background and the options considered: [gmail-import-options.md](gmail-import-options.md). Prakhar chose forwarding plus a Send to Loopback button on 2026-12-17.
 
@@ -14,6 +14,26 @@ Background and the options considered: [gmail-import-options.md](gmail-import-op
 6. Forwarding confirmations from Gmail, Outlook, Zoho and Proton are recognised and shown to the user in the app, so they can finish setup without access to the Loopback inbox. Links are shown only for those providers' own hosts, and the code is cleared after 48 hours.
 7. Extracted facts wait in the user's **Email import** list. The user can correct the company and role, and choose which application to add it to (Loopback suggests a match by company). Only then does it change the tracker: new application, stage change, last contact date, and a timeline entry such as "Rejection · Imported from an email (Workday). 4 days after applying."
 8. Imports not reviewed in 30 days are deleted. Turning email import off deletes the address and all waiting imports. Deleting the account deletes both.
+
+## Send to Loopback buttons
+
+For one-off emails, and for providers that cannot forward automatically. Both send the open email to `POST /api/inbound` with the user's private key (shown in **Email import → Setup and address**). The result is the same as a forwarded email: it waits in the review list.
+
+- **Outlook add-in** (`public/addins/outlook/`): a "Send to Loopback" button on an open email in Outlook on the web (including outlook.com), new Outlook, Windows and Mac. Permission `ReadItem`: it reads only the open email, only when pressed. Users install it from the manifest URL `https://<site>/addins/outlook/manifest.xml` (Outlook → Add-ins → My add-ins → Custom add-ins → Add from URL). The key is kept in the add-in's own browser storage. Listing it in Microsoft's AppSource store needs a free Microsoft Partner Center account; not done.
+- **Gmail add-on** (`addons/gmail/`, Apps Script): a "Send to Loopback" card beside an open email, on the web and in the Gmail phone apps. Scope `gmail.addons.current.message.action` (Google class: non-sensitive) reads only the open email, only when the button is pressed, so no paid security assessment is needed. The key is kept in Apps Script user properties.
+
+The Outlook taskpane was tested in a browser with a stand-in for Office.js: it sent a synthetic email to the review list without a Loopback session, and a second press reported "Already sent". The Gmail add-on has only been syntax-checked; it needs a real Gmail account to test.
+
+### Publishing the Gmail add-on (Prakhar, when ready)
+
+Free, but Google reviews it (usually several days) before anyone else can install it.
+
+1. Create a separate Google Cloud project for the add-on (keeps sign-in's verified project untouched).
+2. At [script.google.com](https://script.google.com) create a project named "Loopback for Gmail", paste `Code.gs` and `appsscript.json` (Project Settings → show the manifest), and link it to that Cloud project.
+3. Deploy → Test deployments → Install, and try it in your own Gmail.
+4. In the Cloud project: OAuth consent screen (External, privacy policy `https://<site>/privacy`), enable the Google Workspace Marketplace SDK, fill in the store listing, submit for OAuth verification and Marketplace review.
+
+Claude can prepare the listing text and walk through each screen.
 
 ## Privacy rules (keep these when changing the feature)
 
