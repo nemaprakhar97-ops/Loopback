@@ -4,7 +4,8 @@
 (() => {
   if (document.getElementById("lbSignup")) return;
   const KEY = "loopback.signup.dismissed";
-  const QUIET_DAYS = 7;
+  // After the pop-up is closed it comes back every 2 minutes, across pages and reloads.
+  const REPEAT_MS = 2 * 60 * 1000;
   // Pages where a pop-up would get in the way of reading. The button still shows.
   const NO_POPUP = ["/privacy", "/terms"];
 
@@ -94,10 +95,21 @@ body{padding-bottom:60px}
       if (!shown) track("signup_prompt_shown");
       shown = true;
     }
+    let timer;
+    function schedule(delay) {
+      if (NO_POPUP.includes(location.pathname)) return;
+      clearTimeout(timer);
+      // Never cover another open dialog: try again shortly instead.
+      timer = setTimeout(() => {
+        if (document.querySelector("dialog[open]")) schedule(10000);
+        else open();
+      }, delay);
+    }
     function dismiss() {
       remember();
       if (dialog.open) dialog.close();
       track("signup_dismissed");
+      schedule(REPEAT_MS);
     }
     box.querySelector(".lbs-x").addEventListener("click", dismiss);
     box.querySelector(".lbs-later").addEventListener("click", dismiss);
@@ -109,12 +121,8 @@ body{padding-bottom:60px}
       if (e.target === dialog) dismiss();
     });
 
-    const quiet = Date.now() - get() < QUIET_DAYS * 86400000;
-    if (quiet || NO_POPUP.includes(location.pathname)) return;
-    // Give the page a moment to render, and never cover another open dialog.
-    setTimeout(() => {
-      if (!document.querySelector("dialog[open]")) open();
-    }, 1200);
+    // Give the page a moment to render, or wait out the rest of the 2 minutes.
+    schedule(Math.max(1200, Math.min(REPEAT_MS, REPEAT_MS - (Date.now() - get()))));
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
