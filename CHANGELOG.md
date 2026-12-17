@@ -4,6 +4,7 @@ Changes to Loopback by pull request, newest first. Dates are India time. Why eac
 
 ## In review
 
+- **PR 13:** Loopback moves to `loopbackjobs.com`. The old workers.dev address and `www` redirect to the same page there. The add-ins and links point at the new address. Steps in [docs/custom-domain.md](docs/custom-domain.md).
 - **PR 8:** Recruiter reviews redesigned: Individual / HR agency switch, "% positive" scorecards with four meters, a detail page per recruiter or agency. Signed-out visitors see ratings and one review; signing in unlocks the rest.
 - **PR 7:** Closable sign-up pop-up for signed-out visitors, every 2 minutes on every page, plus a fixed "Sign up free" button and sign-up funnel events on the founder dashboard.
 - **PR 9:** This changelog, the product decisions log and the money ideas list.
