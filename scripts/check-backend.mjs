@@ -1062,6 +1062,80 @@ checks += 7;
     assert.equal(leftover.imports[0].company, "");
     checks += 9;
   }
+  // Forwarding all mail by mistake: nothing is stored, a count triggers a warning,
+  // and "Clear all" empties only the owner's list.
+  {
+    const before = sqlite.prepare("SELECT COUNT(*) n FROM email_imports").get().n;
+    for (let i = 0; i < 16; i++)
+      assert.equal(
+        await imports.ingest(
+          mine.key,
+          {
+            from: "Shop <orders@shop.example.test>",
+            subject: `Your order ${i} has shipped`,
+            date: "Thu, 17 Dec 2026 10:00:00 +0530",
+            text: "Unfortunately your order is delayed. PRIVATE-PERSONAL-MAIL-MARKER",
+          },
+          "forward",
+        ),
+        "ignored",
+      );
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM email_imports").get().n, before);
+    assert.equal(
+      sqlite
+        .prepare(
+          "SELECT COUNT(*) n FROM email_imports WHERE payload LIKE '%PRIVATE-PERSONAL-MAIL-MARKER%' OR payload LIKE '%Your order%'",
+        )
+        .get().n,
+      0,
+    );
+    const warned = await importCall(
+      "listImports",
+      request("/api/imports", "GET", undefined, "imp1"),
+    );
+    assert.equal(warned.forwardAll, true);
+    const calm = await importCall("listImports", request("/api/imports", "GET", undefined, "a"));
+    assert.equal(calm.forwardAll, false);
+    checks += 20;
+    await imports.ingest(
+      contributor.key,
+      {
+        from: "Careers <careers@keepme.example.test>",
+        subject: "Application received",
+        date: "Mon, 7 Dec 2026 10:00:00 +0530",
+        text: "We have received your application.",
+      },
+      "forward",
+    );
+    await imports.ingest(
+      mine.key,
+      {
+        from: "Careers <careers@clearme.example.test>",
+        subject: "Application received",
+        date: "Mon, 7 Dec 2026 10:00:00 +0530",
+        text: "We have received your application.",
+      },
+      "forward",
+    );
+    await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "dismiss-all" }, null),
+      undefined,
+      401,
+    );
+    await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "dismiss-all" }, "imp1"),
+    );
+    const cleared = await importCall(
+      "listImports",
+      request("/api/imports", "GET", undefined, "imp1"),
+    );
+    assert.equal(cleared.imports.length, 0);
+    const kept = await importCall("listImports", request("/api/imports", "GET", undefined, "a"));
+    assert.equal(kept.imports.length, 1);
+    checks += 2;
+  }
   // Dismissing, resetting and turning off.
   await imports.ingest(mine.key, { ...applied, date: "Tue, 8 Dec 2026 10:00:00 +0530" }, "forward");
   const again = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));

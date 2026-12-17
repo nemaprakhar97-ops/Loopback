@@ -9,6 +9,7 @@ import {
   type ImportDraft,
 } from "@/lib/email-import";
 import { prettyDate } from "./data";
+import { AddressPopup, CreateFilter, ForwardingSettings, SearchBar } from "./gmail-pictures";
 
 type Pending = ImportDraft & { id: string; via: string; receivedAt: string };
 interface Settings {
@@ -16,6 +17,7 @@ interface Settings {
   address: string;
   key: string;
   confirmation: Confirmation | null;
+  forwardAll?: boolean;
   imports: Pending[];
 }
 type Provider = "gmail" | "outlook" | "icloud" | "other";
@@ -95,61 +97,102 @@ function steps(provider: Provider, s: Settings): Step[] {
     return [
       {
         id: "add",
-        title: "Add Loopback to Gmail",
+        title: "Add your Loopback address to Gmail",
         body: (
           <>
-            <div className="actions">
-              {copy}
-              <Open href="https://mail.google.com/mail/u/0/#settings/fwdandpop">Open Gmail</Open>
-            </div>
-            <p className="hint">
-              Click <b>Add a forwarding address</b>, paste, then <b>Next</b> and <b>Proceed</b>.
+            <ol className="import-clicks">
+              <li>
+                <Copy text={s.address} label="Copy my Loopback address" primary />
+              </li>
+              <li>
+                <Open href="https://mail.google.com/mail/u/0/#settings/fwdandpop">
+                  Open Gmail forwarding settings
+                </Open>
+              </li>
+              <li>
+                In the <b>Forwarding</b> row, click <b>Add a forwarding address</b>.
+              </li>
+              <li>
+                Paste your address (Ctrl+V, or long-press → Paste) and click <b>Next</b>, then{" "}
+                <b>Proceed</b>, then <b>OK</b>.
+              </li>
+            </ol>
+            <p className="import-warning">
+              Keep <b>Disable forwarding</b> selected. Never choose{" "}
+              <b>Forward a copy of incoming mail</b>: that sends all your email.
             </p>
+            <ForwardingSettings />
+            <AddressPopup address={s.address} />
           </>
         ),
-        doneLabel: "Done",
+        doneLabel: "I've done this",
       },
       {
         id: "confirm",
         title: "Confirm it",
         body: s.confirmation ? (
           <>
-            <div className="actions">
-              {s.confirmation.link ? (
-                <Open href={s.confirmation.link}>Confirm in Gmail</Open>
-              ) : (
-                <Copy
-                  text={s.confirmation.code}
-                  label={`Copy code ${s.confirmation.code}`}
-                  primary
-                />
-              )}
-            </div>
-            <p className="hint">Then come back here.</p>
+            <ol className="import-clicks">
+              <li>
+                {s.confirmation.link ? (
+                  <Open href={s.confirmation.link}>Confirm in Gmail</Open>
+                ) : (
+                  <Copy
+                    text={s.confirmation.code}
+                    label={`Copy code ${s.confirmation.code}`}
+                    primary
+                  />
+                )}
+              </li>
+              <li>
+                {s.confirmation.link ? (
+                  <>
+                    On the Google page that opens, click <b>Confirm</b>.
+                  </>
+                ) : (
+                  <>
+                    In Gmail&apos;s Forwarding settings, paste the code in the <b>Verify</b> box.
+                  </>
+                )}
+              </li>
+              <li>Come back to this page.</li>
+            </ol>
           </>
         ) : (
           <p className="hint waiting">
-            <span className="spinner" aria-hidden /> Waiting for Gmail&apos;s confirmation email.
-            This takes up to a minute.
+            <span className="spinner" aria-hidden /> Gmail sends Loopback a confirmation email. A
+            Confirm button appears here within a minute.
           </p>
         ),
         doneLabel: s.confirmation ? "I've confirmed" : "Already confirmed",
       },
       {
         id: "filter",
-        title: "Forward new job emails automatically",
+        title: "Forward only job emails",
         body: (
           <>
-            <div className="actions">
-              <Open href={gmailSearch(GMAIL_FILTER)}>Open the filter in Gmail</Open>
-            </div>
-            <p className="hint">
-              Click the <b>filter icon</b> at the right end of the search bar → <b>Create filter</b>{" "}
-              → tick <b>Forward it to</b> → <b>Create filter</b>.
-            </p>
+            <ol className="import-clicks">
+              <li>
+                <Open href={gmailSearch(GMAIL_FILTER)}>Open the job-email search in Gmail</Open>
+              </li>
+              <li>
+                At the right end of the search box, click the <b>Show search options</b> icon.
+              </li>
+              <li>
+                At the bottom of the panel, click <b>Create filter</b>.
+              </li>
+              <li>
+                Tick <b>Forward it to</b> and choose your <b>lb-…@loopbackjobs.com</b> address.
+              </li>
+              <li>
+                Click <b>Create filter</b>.
+              </li>
+            </ol>
+            <SearchBar />
+            <CreateFilter address={s.address} />
           </>
         ),
-        doneLabel: "Done",
+        doneLabel: "I've created the filter",
       },
     ];
   if (provider === "outlook")
@@ -377,6 +420,20 @@ export default function EmailImport({
     }
   }
 
+  async function clearAll() {
+    if (!confirm("Remove every email waiting here? Your applications are not affected.")) return;
+    setBusy("clear");
+    try {
+      await call("/api/imports", "POST", { action: "dismiss-all" });
+      setSettings((s) => s && { ...s, imports: [] });
+      notify("Cleared.");
+    } catch (error) {
+      notify((error as Error).message, true);
+    } finally {
+      setBusy("");
+    }
+  }
+
   // Not turned on yet.
   if (!settings.key)
     return (
@@ -433,6 +490,21 @@ export default function EmailImport({
 
   return (
     <section className="email-import" aria-label="Email import">
+      {settings.forwardAll && (
+        <div className="import-warning import-alert" role="alert">
+          <b>It looks like all your email is being forwarded to Loopback.</b> Loopback drops
+          anything that isn&apos;t about a job and keeps none of it, but please turn this off: open{" "}
+          <a
+            href="https://mail.google.com/mail/u/0/#settings/fwdandpop"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            Gmail forwarding settings
+          </a>
+          , select <b>Disable forwarding</b> and click <b>Save Changes</b>. Use the job-email filter
+          instead.
+        </div>
+      )}
       {!settings.ready ? (
         <p>Email import is being switched on. Please check back shortly.</p>
       ) : !setupDone || showSetup ? (
@@ -441,7 +513,8 @@ export default function EmailImport({
             <div>
               <h2>Connect your {providerName}</h2>
               <p>
-                {list.length === 1 ? "One step" : `${list.length} short steps`}, about 2 minutes.
+                {list.length === 1 ? "One step" : `${list.length} steps`}, about 3 minutes. Do them
+                on a computer.
               </p>
             </div>
             {setupDone && (
@@ -512,6 +585,11 @@ export default function EmailImport({
             <button className="button ghost" onClick={() => setShowPast(!showPast)}>
               Import past emails
             </button>
+            {pending.length > 0 && (
+              <button className="button ghost" disabled={busy === "clear"} onClick={clearAll}>
+                Clear all
+              </button>
+            )}
             {ready > 1 && (
               <button className="button primary" disabled={busy === "all"} onClick={addAll}>
                 Add all {ready}

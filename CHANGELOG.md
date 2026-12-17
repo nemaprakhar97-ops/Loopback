@@ -4,6 +4,7 @@ Changes to Loopback by pull request, newest first. Dates are India time. Why eac
 
 ## In review
 
+- **PR 16:** Email import is safe when someone forwards all their mail. Loopback now only accepts emails that are clearly about a job (words like "unfortunately" or "assignment" alone no longer count), keeps nothing from the rest, and shows a warning with the steps to turn forward-all off when it sees many non-job emails in a day. The Gmail setup spells out every click, shows small drawings of each Gmail screen and warns to keep "Disable forwarding" selected. New "Clear all" button for waiting imports.
 - **PR 13:** Loopback moves to `loopbackjobs.com`. The old workers.dev address and `www` redirect to the same page there. The add-ins and links point at the new address. Steps in [docs/custom-domain.md](docs/custom-domain.md).
 - **PR 12:** Top menu simplified. "Before joining" and "After joining" are now dropdowns (recruiter and interviewer reviews, share an interview, interview prep; manager reviews, review a manager). Tracker and Analytics stay as plain links. One shared menu for every page.
 
