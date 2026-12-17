@@ -16,6 +16,8 @@ for (const [input, output] of [
   ["lib/auth.ts", "auth.mjs"],
   ["lib/levels.ts", "levels.mjs"],
   ["lib/server.ts", "server.mjs"],
+  ["lib/email-import.ts", "email-import.mjs"],
+  ["lib/imports.ts", "imports.mjs"],
 ]) {
   const source = await readFile(resolve(root, input), "utf8");
   let code = ts.transpileModule(source, {
@@ -75,6 +77,9 @@ const database = {
 globalThis.__loopbackTestEnv = { DB: database, MODERATOR_EMAILS: "moderator@example.test" };
 const server = await import(
   new URL(`file:///${resolve(generated, "server.mjs").replaceAll("\\", "/")}`)
+);
+const imports = await import(
+  new URL(`file:///${resolve(generated, "imports.mjs").replaceAll("\\", "/")}`)
 );
 // Synthetic identities sign in the same way real users do: a session row plus a cookie.
 const sessionTokens = new Map();
@@ -513,6 +518,9 @@ const mark = { id: stats.feedback[0].id, done: true };
 await sendBeta("a", mark, "PATCH", 403);
 await sendBeta("mod", mark, "PATCH");
 assert.equal((await sendBeta("mod", undefined, "GET")).inventory.open, 0);
+// Sign-up prompt funnel events are accepted from signed-out visitors.
+for (const feature of ["signup_prompt_shown", "signup_clicked", "signup_dismissed"])
+  await sendBeta(null, { browser: crypto.randomUUID(), feature });
 checks += 7;
 {
   const first = {
@@ -768,15 +776,246 @@ checks += 7;
     undefined,
     403,
   );
+  const goneImports = await server.api(() =>
+    imports.changeAddress(
+      request("/api/imports/address", "POST", { action: "enable", consent: true }, "gone"),
+    ),
+  );
+  const goneKey = (await goneImports.json()).key;
+  assert.equal(
+    await imports.ingest(
+      goneKey,
+      {
+        from: "careers@synthetic-co.example.test",
+        subject: "Application received",
+        date: "Mon, 7 Dec 2026 10:00:00 +0530",
+        text: "We have received your application.",
+      },
+      "forward",
+    ),
+    "stored",
+  );
+  checks++;
   await call("deleteAccount", request("/api/account", "DELETE", { confirm: "DELETE" }, "gone"));
   const count = (sql) => sqlite.prepare(sql).get("synthetic-user-gone").n;
   assert.equal(count("SELECT COUNT(*) n FROM interviews WHERE owner_id = ?"), 0);
   assert.equal(count("SELECT COUNT(*) n FROM reviews WHERE owner_id = ?"), 0);
   assert.equal(count("SELECT COUNT(*) n FROM sessions WHERE user_id = ?"), 0);
   assert.equal(count("SELECT COUNT(*) n FROM users WHERE id = ?"), 0);
+  assert.equal(count("SELECT COUNT(*) n FROM import_addresses WHERE user_id = ?"), 0);
+  assert.equal(count("SELECT COUNT(*) n FROM email_imports WHERE owner_id = ?"), 0);
   const after = await call("listProcesses", request("/api/processes", "GET", undefined, "t2"));
   assert.equal(after.processes.length, keeper.processes.length);
   checks += 5;
+}
+
+// Email import: every role sees only its own address and imports; the private key
+// can only add to that user's queue; accepting creates or updates a tracker entry.
+{
+  const importCall = async (name, req, id, status = 200) => {
+    const response = await server.api(() => imports[name](req, ...(id ? [id] : [])));
+    assert.equal(response.status, status, `${name} response: ${await response.clone().text()}`);
+    checks++;
+    assert.match(response.headers.get("Cache-Control"), /no-store/);
+    checks++;
+    return response.json();
+  };
+  globalThis.__loopbackTestEnv.INBOUND_DOMAIN = "in.loopback.example.test";
+  // Anonymous visitors cannot see or change anything.
+  await importCall("listImports", request("/api/imports", "GET", undefined, null), undefined, 401);
+  await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "enable", consent: true }, null),
+    undefined,
+    401,
+  );
+  await importCall(
+    "handleImport",
+    request("/api/imports/x", "POST", { action: "accept" }, null),
+    "abcdefgh-1234",
+    401,
+  );
+  // Consent is required, and cross-site requests are refused.
+  await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "enable" }, "imp1"),
+    undefined,
+    400,
+  );
+  await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "enable", consent: true }, "imp1", {
+      headers: { Origin: "https://hostile.example.test" },
+    }),
+    undefined,
+    403,
+  );
+  const empty = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+  assert.equal(empty.address, "");
+  assert.equal(empty.ready, true);
+  checks += 2;
+  const mine = await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "enable", consent: true }, "imp1"),
+    undefined,
+    201,
+  );
+  assert.match(mine.address, /^lb-[a-z0-9]+@in\.loopback\.example\.test$/);
+  checks++;
+  // Signed-in non-contributor (imp1), contributor (a) and moderator each have separate queues.
+  const other = await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "enable", consent: true }, "mod"),
+    undefined,
+    201,
+  );
+  assert.notEqual(other.key, mine.key);
+  checks++;
+  const contributor = await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "enable", consent: true }, "a"),
+    undefined,
+    201,
+  );
+  // Forwarded emails: confirmation, recruitment email, noise, duplicate, unknown address.
+  assert.equal(
+    await imports.ingest(
+      mine.key,
+      {
+        from: "Gmail Team <forwarding-noreply@google.com>",
+        subject: "(#987654321) Gmail Forwarding Confirmation - Receive Mail from imp1@example.test",
+        date: "Thu, 17 Dec 2026 10:00:00 +0530",
+        text: "Click https://mail-settings.google.com/mail/vf-synthetic to confirm forwarding.",
+      },
+      "forward",
+    ),
+    "confirmation",
+  );
+  const applied = {
+    from: "Synthetic Bank Careers <syntheticbank@myworkday.com>",
+    subject: "Thank you for applying to Synthetic Bank",
+    date: "Mon, 7 Dec 2026 10:00:00 +0530",
+    text: "Thank you for your application for the Risk Analyst position at Synthetic Bank. PRIVATE-EMAIL-BODY-MARKER",
+  };
+  assert.equal(await imports.ingest(mine.key, applied, "forward"), "stored");
+  assert.equal(await imports.ingest(mine.key, applied, "forward"), "duplicate");
+  assert.equal(
+    await imports.ingest(
+      mine.key,
+      { from: "friend@example.test", subject: "Weekend plans", date: "", text: "Lunch?" },
+      "forward",
+    ),
+    "ignored",
+  );
+  assert.equal(await imports.ingest("lb-doesnotexist123", applied, "forward"), "unknown");
+  checks += 5;
+  // The email body is never stored.
+  assert.equal(
+    sqlite
+      .prepare(
+        "SELECT COUNT(*) n FROM email_imports WHERE payload LIKE '%PRIVATE-EMAIL-BODY-MARKER%'",
+      )
+      .get().n,
+    0,
+  );
+  checks++;
+  // The add-on endpoint needs the right key and reveals nothing about other users.
+  await importCall(
+    "inbound",
+    request("/api/inbound", "POST", { key: "lb-wrongkey12345", ...applied }, null),
+    undefined,
+    404,
+  );
+  const sent = await importCall(
+    "inbound",
+    request(
+      "/api/inbound",
+      "POST",
+      {
+        key: mine.key,
+        from: "Synthetic Bank Careers <syntheticbank@myworkday.com>",
+        subject: "Update on your application",
+        date: "Fri, 11 Dec 2026 10:00:00 +0530",
+        text: "Unfortunately we will not be moving forward with your application.",
+      },
+      null,
+    ),
+  );
+  assert.equal(sent.result, "stored");
+  checks++;
+  const queue = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+  assert.equal(queue.imports.length, 2);
+  assert.equal(queue.confirmation.code, "987654321");
+  assert.equal(queue.confirmation.link, "https://mail-settings.google.com/mail/vf-synthetic");
+  checks += 3;
+  for (const who of ["mod", "a"]) {
+    const theirs = await importCall("listImports", request("/api/imports", "GET", undefined, who));
+    assert.equal(theirs.imports.length, 0);
+    assert.equal(theirs.confirmation, null);
+    checks += 2;
+    // Nobody else, moderator included, can accept or dismiss another user's import.
+    await importCall(
+      "handleImport",
+      request("/api/imports/x", "POST", { action: "accept" }, who),
+      queue.imports[0].id,
+      404,
+    );
+  }
+  assert.ok(contributor.key);
+  checks++;
+  const appliedImport = queue.imports.find((item) => item.kind === "applied");
+  const rejectedImport = queue.imports.find((item) => item.kind === "rejected");
+  // Accepting the application email creates a tracker entry; the rejection then updates it.
+  const created = await importCall(
+    "handleImport",
+    request("/api/imports/x", "POST", { action: "accept" }, "imp1"),
+    appliedImport.id,
+    201,
+  );
+  assert.equal(created.process.company, "Synthetic Bank");
+  assert.equal(created.process.role, "Risk Analyst");
+  assert.equal(created.process.source, "Workday");
+  assert.equal(created.process.appliedDate, "2026-12-07");
+  checks += 4;
+  const updated = await importCall(
+    "handleImport",
+    request("/api/imports/x", "POST", { action: "accept", company: "Synthetic Bank" }, "imp1"),
+    rejectedImport.id,
+  );
+  assert.equal(updated.process.id, created.process.id);
+  assert.equal(updated.process.stage, "Rejected");
+  assert.match(updated.process.events.at(-1).detail, /4 days after applying/);
+  checks += 3;
+  const done = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+  assert.equal(done.imports.length, 0);
+  checks++;
+  // Dismissing, resetting and turning off.
+  await imports.ingest(mine.key, { ...applied, date: "Tue, 8 Dec 2026 10:00:00 +0530" }, "forward");
+  const again = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+  await importCall(
+    "handleImport",
+    request("/api/imports/x", "POST", { action: "dismiss" }, "imp1"),
+    again.imports[0].id,
+  );
+  const reset = await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "reset" }, "imp1"),
+  );
+  assert.notEqual(reset.key, mine.key);
+  assert.equal(await imports.ingest(mine.key, applied, "forward"), "unknown");
+  checks += 2;
+  await importCall(
+    "changeAddress",
+    request("/api/imports/address", "POST", { action: "disable" }, "imp1"),
+  );
+  assert.equal(
+    sqlite
+      .prepare("SELECT COUNT(*) n FROM import_addresses WHERE user_id = ?")
+      .get("synthetic-user-imp1").n,
+    0,
+  );
+  checks++;
+  delete globalThis.__loopbackTestEnv.INBOUND_DOMAIN;
 }
 
 // Migration 0014 moves only ghosted records that were stored as "Interviewing".
