@@ -1,12 +1,16 @@
 import app from "vinext/server/fetch-handler";
 import { addressExists, ingest } from "../lib/imports";
 import { readEmail } from "../lib/mail-parse";
+import { canonicalRedirect } from "../lib/canonical";
 
 /** Largest email Loopback will read: Gmail sends bigger batches as Drive links anyway. */
 const MAX_EMAIL_BYTES = 25 * 1024 * 1024;
 
 export default {
   ...app,
+  fetch(request, env, ctx) {
+    return canonicalRedirect(request) ?? app.fetch!(request, env, ctx);
+  },
   /**
    * Cloudflare Email Routing sends every email for the inbound domain here.
    * The local part of the address is the user's private token. The email is read

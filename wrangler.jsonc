@@ -8,6 +8,13 @@
   "compatibility_date": "2026-05-15",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Loopback is served at loopbackjobs.com. www and the old workers.dev address
+  // stay on and redirect to it (see worker/index.ts), so old links keep working.
+  "routes": [
+    { "pattern": "loopbackjobs.com", "custom_domain": true },
+    { "pattern": "www.loopbackjobs.com", "custom_domain": true },
+  ],
+  "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",

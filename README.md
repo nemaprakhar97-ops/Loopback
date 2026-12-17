@@ -49,6 +49,8 @@ Deploys are manual and gated. In GitHub: **Actions → Deploy to Cloudflare → 
 
 Repository secrets it needs: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MODERATOR_EMAILS` (comma-separated), and optionally `INBOUND_DOMAIN` (the domain that receives forwarded recruitment emails; see [docs/email-import.md](docs/email-import.md)).
 
+Loopback is served at `loopbackjobs.com` (a Cloudflare Custom Domain set in `wrangler.jsonc`). The old `loopback.nemaprakhar97.workers.dev` address and `www` redirect there. The Cloudflare token needs **Zone → Workers Routes → Edit** and **Zone → DNS → Edit** on that domain, and Google sign-in needs `https://loopbackjobs.com/auth/callback` as a redirect URI. Details: [docs/custom-domain.md](docs/custom-domain.md).
+
 ## Data and privacy rules
 
 - Private journal fields (notes, timeline, dates, time logs) never appear in shared reviews.

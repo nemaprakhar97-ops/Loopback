@@ -6,7 +6,7 @@
  * and plain text to the user's own Loopback review list. Loopback keeps only the
  * extracted facts. The add-on has no access to any other email.
  */
-var LOOPBACK = "https://loopback.nemaprakhar97.workers.dev";
+var LOOPBACK = "https://loopbackjobs.com";
 var KEY_PROPERTY = "loopbackKey";
 
 function savedKey_() {

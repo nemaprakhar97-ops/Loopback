@@ -4,6 +4,7 @@ Changes to Loopback by pull request, newest first. Dates are India time. Why eac
 
 ## In review
 
+- **PR 13:** Loopback moves to `loopbackjobs.com`. The old workers.dev address and `www` redirect to the same page there. The add-ins and links point at the new address. Steps in [docs/custom-domain.md](docs/custom-domain.md).
 - **PR 12:** Top menu simplified. "Before joining" and "After joining" are now dropdowns (recruiter and interviewer reviews, share an interview, interview prep; manager reviews, review a manager). Tracker and Analytics stay as plain links. One shared menu for every page.
 
 ## 2026-12-17

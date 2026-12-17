@@ -7,15 +7,17 @@
   xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
   xsi:type="MailApp">
   <Id>6f1d9c52-3b0e-4c7a-9a55-2f8e4d1b7c30</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>Loopback</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Loopback"/>
   <Description DefaultValue="Send recruitment emails to your private Loopback job tracker."/>
-  <IconUrl DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/icon-64.png"/>
-  <HighResolutionIconUrl DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/icon-128.png"/>
-  <SupportUrl DefaultValue="https://loopback.nemaprakhar97.workers.dev/privacy"/>
+  <IconUrl DefaultValue="https://loopbackjobs.com/addins/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://loopbackjobs.com/addins/icon-128.png"/>
+  <SupportUrl DefaultValue="https://loopbackjobs.com/privacy"/>
   <AppDomains>
+    <AppDomain>https://loopbackjobs.com</AppDomain>
+    <!-- Old address, kept so copies installed before the move can follow its redirect. -->
     <AppDomain>https://loopback.nemaprakhar97.workers.dev</AppDomain>
   </AppDomains>
   <Hosts>
@@ -29,7 +31,7 @@
   <FormSettings>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
-        <SourceLocation DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/outlook/taskpane.html"/>
+        <SourceLocation DefaultValue="https://loopbackjobs.com/addins/outlook/taskpane.html"/>
         <RequestedHeight>250</RequestedHeight>
       </DesktopSettings>
     </Form>
@@ -75,12 +77,12 @@
     </Hosts>
     <Resources>
       <bt:Images>
-        <bt:Image id="icon16" DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/icon-16.png"/>
-        <bt:Image id="icon32" DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/icon-32.png"/>
-        <bt:Image id="icon80" DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/icon-80.png"/>
+        <bt:Image id="icon16" DefaultValue="https://loopbackjobs.com/addins/icon-16.png"/>
+        <bt:Image id="icon32" DefaultValue="https://loopbackjobs.com/addins/icon-32.png"/>
+        <bt:Image id="icon80" DefaultValue="https://loopbackjobs.com/addins/icon-80.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="taskpaneUrl" DefaultValue="https://loopback.nemaprakhar97.workers.dev/addins/outlook/taskpane.html"/>
+        <bt:Url id="taskpaneUrl" DefaultValue="https://loopbackjobs.com/addins/outlook/taskpane.html"/>
       </bt:Urls>
       <bt:ShortStrings>
         <bt:String id="groupLabel" DefaultValue="Loopback"/>
