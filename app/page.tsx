@@ -1118,16 +1118,16 @@ export default function Home() {
               />
               {session.signedIn && (
                 <EmailImport
+                  email={session.email}
                   records={processes}
                   notify={notify}
-                  onAccepted={(process, created) => {
+                  onAccepted={(changed, created) => {
                     // Imports always go to the real journal, so show it.
                     if (mode === "demo") switchMode("real");
-                    setProcesses((prev) =>
-                      created
-                        ? [process, ...prev]
-                        : prev.map((p) => (p.id === process.id ? process : p)),
-                    );
+                    setProcesses((prev) => {
+                      const ids = new Set(changed.map((p) => p.id));
+                      return [...changed, ...prev.filter((p) => !ids.has(p.id))];
+                    });
                     track("email_import_" + (created ? "new" : "update"));
                   }}
                 />

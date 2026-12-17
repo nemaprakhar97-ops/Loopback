@@ -1,0 +1,29 @@
+# Changelog
+
+Changes to Loopback by pull request, newest first. Dates are India time. Why each change was made is in [docs/decisions.md](docs/decisions.md).
+
+## In review
+
+- **PR 14:** Simpler email import setup (step-by-step guide for the user's own email provider), importing past emails by forwarding them as attachments, compact review rows and an "Add all" button.
+
+- **PR 8:** Recruiter reviews redesigned: Individual / HR agency switch, "% positive" scorecards with four meters, a detail page per recruiter or agency. Signed-out visitors see ratings and one review; signing in unlocks the rest.
+- **PR 7:** Closable sign-up pop-up for signed-out visitors, every 2 minutes on every page, plus a fixed "Sign up free" button and sign-up funnel events on the founder dashboard.
+- **PR 9:** This changelog, the product decisions log and the money ideas list.
+
+## 2026-12-17
+
+- **PR 11:** The email import box shows on the Tracker page even while the example workspace is showing.
+- **PR 10:** Email import. Users forward recruitment emails to a private address at `loopbackjobs.com`; Loopback keeps only company, role, portal, outcome and date, and adds them to the tracker after the user checks them. Includes the Outlook "Send to Loopback" add-in and the Gmail add-on code (awaiting Google review). Options research in `docs/gmail-import-options.md`.
+- **Bought `loopbackjobs.com`** on Cloudflare Registrar and connected Email Routing to the Loopback Worker.
+
+- **Deployed** to `loopback.nemaprakhar97.workers.dev` (first production deploy). Old chatgpt.site address now redirects here.
+- **PR 6:** Privacy policy, terms of use, and self-serve account deletion.
+- **PR 5:** GitHub Actions updated to v7 (Node 24 runtime).
+- **PR 4:** "Did they reply?" check-in when a promised update date passes; the answer records ghosting.
+- **PR 3:** Three review levels, public company scores, and a 5-review floor before a named person is shown.
+- **PR 2:** Ghosting recorded as its own stage; interview counts no longer inflated.
+- **PR 1:** Loopback moved to Cloudflare Workers and D1 with its own Google sign-in, CI and a gated deploy workflow. Data backup and migration plan added.
+
+## Before 2026-12-16
+
+- Versions 1 to 8 were built with ChatGPT and hosted on ChatGPT Sites. Their commits are at the start of this repository's history.

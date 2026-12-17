@@ -3251,6 +3251,118 @@ textarea::placeholder {
   width: 100%;
 }
 
+/* Email import: step-by-step setup, past emails and compact review rows. */
+.email-import .hint {
+  font-size: 13.5px;
+  color: #6f6787;
+  margin: 6px 0 0;
+}
+.import-wizard {
+  list-style: none;
+  margin: 12px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.import-wizard li {
+  border: 1px solid #e6e1f5;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.import-wizard li.later,
+.import-wizard li.done {
+  background: transparent;
+  color: #8a83a0;
+}
+.import-wizard-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 600;
+}
+.import-wizard-num {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  background: #ece8f8;
+  color: #3d3363;
+}
+.import-wizard li.active .import-wizard-num {
+  background: #5b48a8;
+  color: #fff;
+}
+.import-wizard li.done .import-wizard-num {
+  background: #e3f3ea;
+  color: #217a4b;
+}
+.import-wizard-body {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 2px 34px;
+  justify-items: start;
+}
+.import-wizard-body .hint {
+  margin: 0;
+}
+.email-import .waiting {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.email-import .spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #d9d3ec;
+  border-top-color: #5b48a8;
+  animation: import-spin 0.9s linear infinite;
+  flex: none;
+}
+@keyframes import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.import-past {
+  margin-top: 12px;
+  border: 1px solid #e6e1f5;
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.import-past h3 {
+  margin: 0 0 8px;
+}
+.email-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.email-import-summary {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.email-import-summary .email-import-meta {
+  display: block;
+  margin-top: 2px;
+}
+.email-import-footer {
+  margin-top: 12px;
+}
+@media (max-width: 400px) {
+  .import-wizard-body {
+    margin-left: 0;
+  }
+}
+
 /* Recruiter and HR agency scorecards: a positive / negative split and yes/no meters. */
 .more8 {
   display: flex;
