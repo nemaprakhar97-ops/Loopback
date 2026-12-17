@@ -8,13 +8,13 @@
     "https://www.googleapis.com/auth/script.external_request",
     "https://www.googleapis.com/auth/script.locale"
   ],
-  "urlFetchWhitelist": ["https://loopback.nemaprakhar97.workers.dev/"],
+  "urlFetchWhitelist": ["https://loopbackjobs.com/"],
   "addOns": {
     "common": {
       "name": "Loopback",
-      "logoUrl": "https://loopback.nemaprakhar97.workers.dev/addins/icon-128.png",
+      "logoUrl": "https://loopbackjobs.com/addins/icon-128.png",
       "layoutProperties": { "primaryColor": "#5b48a8" },
-      "openLinkUrlPrefixes": ["https://loopback.nemaprakhar97.workers.dev/"]
+      "openLinkUrlPrefixes": ["https://loopbackjobs.com/"]
     },
     "gmail": {
       "homepageTrigger": { "runFunction": "onHomepage" },

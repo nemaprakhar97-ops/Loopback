@@ -1,6 +1,7 @@
 import app from "vinext/server/fetch-handler";
 import PostalMime from "postal-mime";
 import { ingest } from "../lib/imports";
+import { canonicalRedirect } from "../lib/canonical";
 
 /** Largest forwarded email Loopback will read. Recruitment emails are far smaller. */
 const MAX_EMAIL_BYTES = 2 * 1024 * 1024;
@@ -21,6 +22,9 @@ function htmlText(html: string): string {
 
 export default {
   ...app,
+  fetch(request, env, ctx) {
+    return canonicalRedirect(request) ?? app.fetch!(request, env, ctx);
+  },
   /**
    * Cloudflare Email Routing sends every email for the inbound domain here.
    * The local part of the address is the user's private token. The email is read

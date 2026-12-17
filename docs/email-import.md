@@ -85,4 +85,4 @@ Domain: **`loopbackjobs.com`**, bought by Prakhar on Cloudflare Registrar on 202
 4. Still in Email Routing, open the **Routing rules** tab. Under **Catch-all address**, click **Edit**, set **Action** to **Send to a Worker**, choose **loopback**, click **Save**, then switch the catch-all to **Active**.
 5. Tell Claude. Claude will send a test email and check that it appears in the review list.
 
-Optional later: point the domain at the website too, so Loopback is at `https://<domain>` instead of `workers.dev`. That needs a Google sign-in redirect URL update, so do it as its own step.
+The website moves to the same domain: see [custom-domain.md](custom-domain.md).
