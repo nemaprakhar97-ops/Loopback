@@ -1,6 +1,6 @@
 # Automatic import of recruitment emails: options (Gmail and other providers)
 
-Status: **research, awaiting Prakhar's decision** (2026-12-17). Nothing is built yet.
+Status: **decided** (2026-12-17). Prakhar chose B (forwarding) plus E (Send to Loopback button). Build notes: [email-import.md](email-import.md).
 
 ## What Prakhar asked for
 
@@ -88,3 +88,4 @@ Revisit A only if Loopback outgrows forwarding and has funding for the yearly au
 
 - 2026-12-17: options researched; waiting for Prakhar's choice. Nothing purchased or built.
 - 2026-12-17: Prakhar asked for providers beyond Gmail. Added the provider table; forwarding (B) still recommended.
+- 2026-12-17: Prakhar chose forwarding plus a Send to Loopback button (Gmail add-on, Outlook add-in if feasible). He will buy the domain himself.

@@ -7,5 +7,7 @@ declare namespace Cloudflare {
     /** "1" enables a passwordless sign-in on localhost only. Never set in production. */
     DEV_LOGIN?: string;
     DEV_LOGIN_EMAIL?: string;
+    /** Domain that receives forwarded recruitment emails, e.g. in.example.com. Unset until bought. */
+    INBOUND_DOMAIN?: string;
   }
 }

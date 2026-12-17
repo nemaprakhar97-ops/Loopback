@@ -41,7 +41,7 @@ export async function api(handler: Handler): Promise<Response> {
   }
 }
 
-function database(): D1Database {
+export function database(): D1Database {
   if (!env.DB)
     throw new ApiError(
       503,
@@ -89,7 +89,7 @@ async function requireModerator(request: Request): Promise<void> {
     throw new ApiError(403, "Only the project moderator can resolve community reports.");
 }
 
-async function user(request: Request): Promise<string> {
+export async function user(request: Request): Promise<string> {
   const identity = await session(request);
   if (!identity.signedIn || !identity.userId)
     throw new ApiError(401, "Sign in to save your private journal and contribute an experience.");
@@ -767,7 +767,7 @@ export async function beta(request: Request) {
 /**
  * Deletes everything Loopback holds for the signed-in account: private journal,
  * shared reviews and the reports against them, manager reviews, reports the user
- * filed, and the sign-in record. Usage counts keyed to the account are removed too.
+ * filed, email import address and waiting imports, and the sign-in record. Usage counts keyed to the account are removed too.
  */
 export async function deleteAccount(request: Request): Promise<Response> {
   const owner = await user(request);
@@ -784,6 +784,8 @@ export async function deleteAccount(request: Request): Promise<Response> {
     db.prepare("DELETE FROM reviews WHERE owner_id = ?").bind(owner),
     db.prepare("DELETE FROM interviews WHERE owner_id = ?").bind(owner),
     db.prepare("DELETE FROM manager_reviews WHERE owner = ?").bind(owner),
+    db.prepare("DELETE FROM email_imports WHERE owner_id = ?").bind(owner),
+    db.prepare("DELETE FROM import_addresses WHERE user_id = ?").bind(owner),
     db.prepare("DELETE FROM activity_daily WHERE account = ?").bind(accountHash),
     db.prepare("DELETE FROM beta_feedback WHERE sender = ?").bind(accountHash),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(owner),

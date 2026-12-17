@@ -56,6 +56,7 @@ import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
 import Directory from "@/components/loopback/directory";
 import CheckIns from "@/components/loopback/checkins";
+import EmailImport from "@/components/loopback/email-import";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import { companyStats, type CompanyStats } from "@/lib/levels";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
@@ -1075,6 +1076,20 @@ export default function Home() {
                   else startReview(process);
                 }}
               />
+              {session.signedIn && mode === "real" && (
+                <EmailImport
+                  records={processes}
+                  notify={notify}
+                  onAccepted={(process, created) => {
+                    setProcesses((prev) =>
+                      created
+                        ? [process, ...prev]
+                        : prev.map((p) => (p.id === process.id ? process : p)),
+                    );
+                    track("email_import_" + (created ? "new" : "update"));
+                  }}
+                />
+              )}
               <div className="metric-grid">
                 {[
                   ["Applications", records.length],
