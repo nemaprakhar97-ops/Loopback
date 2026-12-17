@@ -1076,11 +1076,13 @@ export default function Home() {
                   else startReview(process);
                 }}
               />
-              {session.signedIn && mode === "real" && (
+              {session.signedIn && (
                 <EmailImport
                   records={processes}
                   notify={notify}
                   onAccepted={(process, created) => {
+                    // Imports always go to the real journal, so show it.
+                    if (mode === "demo") switchMode("real");
                     setProcesses((prev) =>
                       created
                         ? [process, ...prev]
