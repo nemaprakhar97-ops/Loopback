@@ -89,3 +89,4 @@ Revisit A only if Loopback outgrows forwarding and has funding for the yearly au
 - 2026-12-17: options researched; waiting for Prakhar's choice. Nothing purchased or built.
 - 2026-12-17: Prakhar asked for providers beyond Gmail. Added the provider table; forwarding (B) still recommended.
 - 2026-12-17: Prakhar chose forwarding plus a Send to Loopback button (Gmail add-on, Outlook add-in if feasible). He will buy the domain himself.
+- 2026-12-17: Prakhar bought `loopbackjobs.com` on Cloudflare Registrar for the inbound address.

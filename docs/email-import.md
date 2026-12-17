@@ -7,7 +7,7 @@ Background and the options considered: [gmail-import-options.md](gmail-import-op
 ## How it works
 
 1. A signed-in user opens **My applications → Import recruitment emails → Set up**, reads what Loopback reads and keeps, ticks the consent box and turns it on.
-2. Loopback gives them a private address such as `lb-7k3m9q2x4p8w6r@<domain>`. The random part is the only thing that links an email to the user.
+2. Loopback gives them a private address such as `lb-7k3m9q2x4p8w6r@loopbackjobs.com`. The random part is the only thing that links an email to the user.
 3. The user creates a rule in their own email (Gmail filter, Outlook rule, iCloud rule) that forwards only recruitment emails to that address. Step-by-step guides for each provider are in the app. Yahoo, Zoho and Proton free plans cannot auto-forward, so those users forward emails by hand.
 4. Cloudflare Email Routing hands each email to the Worker's `email()` handler (`worker/index.ts`). Emails to unknown addresses are rejected.
 5. The Worker parses the email in memory (`postal-mime`), and `lib/email-import.ts` decides whether it is about the user's own application and extracts: type (application received, assessment, interview, offer, rejection), company, role, job portal, sender's domain, subject (200 characters) and date. Everything else, including the body, is discarded. Job alerts and personal mail are dropped without a trace.
@@ -68,7 +68,9 @@ The `.eml` file needs a `Message-ID` header.
 
 Cost: one domain, about ₹900 a year for a `.com` (Cloudflare charges the registry price with no markup). Everything else stays on the free plan.
 
-### 1. Buy the domain
+Domain: **`loopbackjobs.com`**, bought by Prakhar on Cloudflare Registrar on 2026-12-17.
+
+### 1. Buy the domain (done)
 
 1. Open [Cloudflare → Domain Registration → Register Domains](https://dash.cloudflare.com/?to=/:account/domains/register) and sign in.
 2. Type a name in the search box, for example `loopbackhq`, `getloopback` or `loopbackjobs`, and press Search. Pick an available `.com`.
@@ -77,7 +79,7 @@ Cost: one domain, about ₹900 a year for a `.com` (Cloudflare charges the regis
 
 ### 2. After the email import PR is merged and deployed
 
-1. GitHub: [Repository → Settings → Secrets and variables → Actions](https://github.com/nemaprakhar97-ops/Loopback/settings/secrets/actions) → **New repository secret**. Name `INBOUND_DOMAIN`, value the domain (for example `loopbackhq.com`). Save.
+1. GitHub: [Repository → Settings → Secrets and variables → Actions](https://github.com/nemaprakhar97-ops/Loopback/settings/secrets/actions) → **New repository secret**. Name `INBOUND_DOMAIN`, value `loopbackjobs.com`. Save.
 2. Run **Actions → Deploy to Cloudflare → Run workflow** and approve it.
 3. Cloudflare: open [Websites](https://dash.cloudflare.com/?to=/:account/home/domains), click the new domain, then in the left menu **Email → Email Routing**. Click **Get started** (or **Enable Email Routing**) and accept **Add records and enable**. Cloudflare adds the mail records itself.
 4. Still in Email Routing, open the **Routing rules** tab. Under **Catch-all address**, click **Edit**, set **Action** to **Send to a Worker**, choose **loopback**, click **Save**, then switch the catch-all to **Active**.
