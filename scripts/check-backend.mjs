@@ -18,6 +18,7 @@ for (const [input, output] of [
   ["lib/server.ts", "server.mjs"],
   ["lib/email-import.ts", "email-import.mjs"],
   ["lib/imports.ts", "imports.mjs"],
+  ["lib/mail-parse.ts", "mail-parse.mjs"],
 ]) {
   const source = await readFile(resolve(root, input), "utf8");
   let code = ts.transpileModule(source, {
@@ -260,10 +261,23 @@ assert.equal(review.company, entry.company);
 assert.equal(review.evidence, "Self-reported");
 checks += 2;
 await call("createReview", request("/api/reviews", "POST", reviewDraft), undefined, 409);
-for (const actor of [null, "b"]) {
-  const locked = await call("listReviews", request("/api/reviews", "GET", undefined, actor));
-  assert.deepEqual(locked, { unlocked: false, reviews: [] });
-  checks++;
+// Signing in unlocks every written review; contributing is no longer required.
+// Signed-out visitors get ratings for everything and the text of one review per profile.
+{
+  const visitor = await call("listReviews", request("/api/reviews", "GET", undefined, null));
+  assert.equal(visitor.unlocked, false);
+  assert.equal(visitor.reviews.length, 1);
+  assert.equal(visitor.reviews[0].mine, false);
+  assert.equal(visitor.reviews[0].processId, "");
+  assert.ok(!visitor.reviews[0].locked);
+  for (const actor of ["b", "mod"]) {
+    const member = await call("listReviews", request("/api/reviews", "GET", undefined, actor));
+    assert.equal(member.unlocked, true);
+    assert.equal(member.reviews.length, 1);
+    assert.ok(!member.reviews[0].locked);
+    assert.equal(member.reviews[0].comment, visitor.reviews[0].comment);
+  }
+  checks += 13;
 }
 const other = await call(
   "createProcess",
@@ -273,7 +287,7 @@ const other = await call(
 );
 assert.equal(
   (await call("listReviews", request("/api/reviews", "GET", undefined, "b"))).unlocked,
-  false,
+  true,
 );
 await call(
   "createReview",
@@ -346,10 +360,34 @@ const refreshed = await call("listReviews", request("/api/reviews"));
 assert.equal(refreshed.reviews.filter((x) => x.mine)[0].coordinator, "New private coordinator");
 checks++;
 
+// A second review of the same company and recruiter: visitors see its ratings, not its text.
+{
+  const visitor = await call("listReviews", request("/api/reviews", "GET", undefined, null));
+  assert.equal(visitor.reviews.length, 2);
+  const [newest, older] = visitor.reviews;
+  assert.ok(!newest.locked);
+  assert.ok(newest.comment.length > 0);
+  assert.equal(older.locked, true);
+  assert.equal(older.title, "");
+  assert.equal(older.comment, "");
+  assert.equal(typeof older.rating, "number");
+  assert.equal(older.closure, reviewDraft.closure);
+  // The named-person threshold applies to visitors too.
+  assert.ok(visitor.reviews.every((r) => r.coordinator === "" && r.linkedinUrl === ""));
+  const visitorText = JSON.stringify(visitor);
+  for (const marker of [
+    "PRIVATE-NOTE-MARKER",
+    "PRIVATE-TIMELINE-MARKER",
+    "synthetic-user",
+    "@example.test",
+  ])
+    assert.ok(!visitorText.includes(marker), `Visitor feed leaked ${marker}`);
+  checks += 12;
+}
 await call("deleteProcess", request("/api/processes", "DELETE", undefined, "b"), other.process.id);
 assert.equal(
   (await call("listReviews", request("/api/reviews", "GET", undefined, "b"))).unlocked,
-  false,
+  true,
 );
 await call(
   "createReport",
@@ -952,14 +990,87 @@ checks += 7;
   const done = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
   assert.equal(done.imports.length, 0);
   checks++;
+  // "Add all": past emails, oldest first, matched by company; no-company items stay.
+  {
+    const mail = (
+      subject,
+      text,
+      date,
+      from = "Batch Co Careers <careers@batchco.example.test>",
+    ) => ({
+      from,
+      subject,
+      text,
+      date,
+    });
+    await imports.ingest(
+      mine.key,
+      mail(
+        "Update on your application",
+        "Unfortunately we are not moving forward.",
+        "Thu, 3 Dec 2026 10:00:00 +0530",
+      ),
+      "forward",
+    );
+    await imports.ingest(
+      mine.key,
+      mail(
+        "Application received",
+        "We have received your application for the Ops Lead role.",
+        "Mon, 30 Nov 2026 10:00:00 +0530",
+      ),
+      "forward",
+    );
+    await imports.ingest(
+      mine.key,
+      mail(
+        "Interview invitation",
+        "Can we schedule an interview?",
+        "Tue, 1 Dec 2026 10:00:00 +0530",
+        "noreply@greenhouse.io",
+      ),
+      "forward",
+    );
+    await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, null),
+      undefined,
+      401,
+    );
+    // Another user's "Add all" does not touch imp1's imports.
+    const theirs = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, "mod"),
+    );
+    assert.equal(theirs.added, 0);
+    const all = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, "imp1"),
+    );
+    assert.equal(all.added, 2);
+    assert.equal(all.created, 1);
+    assert.equal(all.left, 1);
+    const batch = all.processes.find((p) => p.company === "Batch Co");
+    assert.equal(batch.stage, "Rejected");
+    assert.equal(batch.appliedDate, "2026-11-30");
+    assert.match(batch.events.at(-1).detail, /3 days after applying/);
+    const leftover = await importCall(
+      "listImports",
+      request("/api/imports", "GET", undefined, "imp1"),
+    );
+    assert.equal(leftover.imports.length, 1);
+    assert.equal(leftover.imports[0].company, "");
+    checks += 9;
+  }
   // Dismissing, resetting and turning off.
   await imports.ingest(mine.key, { ...applied, date: "Tue, 8 Dec 2026 10:00:00 +0530" }, "forward");
   const again = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
-  await importCall(
-    "handleImport",
-    request("/api/imports/x", "POST", { action: "dismiss" }, "imp1"),
-    again.imports[0].id,
-  );
+  for (const item of again.imports)
+    await importCall(
+      "handleImport",
+      request("/api/imports/x", "POST", { action: "dismiss" }, "imp1"),
+      item.id,
+    );
   const reset = await importCall(
     "changeAddress",
     request("/api/imports/address", "POST", { action: "reset" }, "imp1"),

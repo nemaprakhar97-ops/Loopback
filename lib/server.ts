@@ -1,7 +1,13 @@
 import { env } from "cloudflare:workers";
 import type { ExperienceReview, Interview, Session } from "./types";
 import { identify } from "./auth";
-import { COMPANY_MIN, NAMED_MIN, companyStats, redactNamedPeople } from "./levels";
+import {
+  COMPANY_MIN,
+  NAMED_MIN,
+  companyStats,
+  previewForVisitors,
+  redactNamedPeople,
+} from "./levels";
 import {
   ApiError,
   enumField,
@@ -270,9 +276,14 @@ async function contributed(owner?: string) {
       .first(),
   );
 }
+/**
+ * Community reviews. Ratings and meters are open to everyone; signing in unlocks
+ * every written review (Prakhar, 2026-12-17). Signed-out visitors get the text
+ * of one review per recruiter, agency and company. Named people stay hidden
+ * below NAMED_MIN independent reviewers for every reader.
+ */
 export async function listReviews(request: Request): Promise<Response> {
   const viewer = (await session(request)).userId;
-  if (!(await contributed(viewer))) return json({ unlocked: false, reviews: [] });
   // Thresholds are counted over every visible review, then the newest 300 are returned.
   const result = await database()
     .prepare(
@@ -283,6 +294,8 @@ export async function listReviews(request: Request): Promise<Response> {
     result.results.map((row) => ({ owner: row.owner_id, review: review(row, viewer) })),
     viewer,
   ).slice(0, 300);
+  if (!viewer)
+    return json({ unlocked: false, namedMinimum: NAMED_MIN, reviews: previewForVisitors(reviews) });
   return json({ unlocked: true, namedMinimum: NAMED_MIN, reviews });
 }
 

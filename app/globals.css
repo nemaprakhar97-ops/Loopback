@@ -3250,3 +3250,349 @@ textarea::placeholder {
   min-width: 0;
   width: 100%;
 }
+
+/* Email import: step-by-step setup, past emails and compact review rows. */
+.email-import .hint {
+  font-size: 13.5px;
+  color: #6f6787;
+  margin: 6px 0 0;
+}
+.import-wizard {
+  list-style: none;
+  margin: 12px 0 4px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.import-wizard li {
+  border: 1px solid #e6e1f5;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.import-wizard li.later,
+.import-wizard li.done {
+  background: transparent;
+  color: #8a83a0;
+}
+.import-wizard-title {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 600;
+}
+.import-wizard-num {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  background: #ece8f8;
+  color: #3d3363;
+}
+.import-wizard li.active .import-wizard-num {
+  background: #5b48a8;
+  color: #fff;
+}
+.import-wizard li.done .import-wizard-num {
+  background: #e3f3ea;
+  color: #217a4b;
+}
+.import-wizard-body {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 2px 34px;
+  justify-items: start;
+}
+.import-wizard-body .hint {
+  margin: 0;
+}
+.email-import .waiting {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.email-import .spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #d9d3ec;
+  border-top-color: #5b48a8;
+  animation: import-spin 0.9s linear infinite;
+  flex: none;
+}
+@keyframes import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.import-past {
+  margin-top: 12px;
+  border: 1px solid #e6e1f5;
+  background: #fff;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.import-past h3 {
+  margin: 0 0 8px;
+}
+.email-import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.email-import-summary {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.email-import-summary .email-import-meta {
+  display: block;
+  margin-top: 2px;
+}
+.email-import-footer {
+  margin-top: 12px;
+}
+@media (max-width: 400px) {
+  .import-wizard-body {
+    margin-left: 0;
+  }
+}
+
+/* Recruiter and HR agency scorecards: a positive / negative split and yes/no meters. */
+.more8 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 14px;
+  color: #645879;
+  margin: -4px 0 4px;
+}
+.more8 button {
+  background: transparent;
+  color: #5942a0;
+  font-weight: 600;
+  padding: 6px 2px;
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.more8 button[aria-pressed="true"] {
+  color: #272435;
+  text-decoration: none;
+}
+.profiles8 h2 a {
+  color: #4e359d;
+  text-decoration: none;
+}
+.profiles8 h2 a:hover {
+  text-decoration: underline;
+}
+.rc8 > .button {
+  margin-top: auto;
+  text-align: center;
+}
+.score8 {
+  margin: 6px 0 18px;
+}
+.score8-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.score8-top strong {
+  font-size: 34px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.score8-top span {
+  font-weight: 600;
+  color: #59526e;
+}
+.score8-good .score8-top strong {
+  color: #16795f;
+}
+.score8-mixed .score8-top strong {
+  color: #8a5a12;
+}
+.score8-bad .score8-top strong {
+  color: #b2471a;
+}
+.score8-empty {
+  color: #645879;
+  font-weight: 600;
+}
+.split8,
+.yesno8-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #eeeaf8;
+  margin: 8px 0 6px;
+}
+.yesno8-bar {
+  height: 7px;
+  margin: 6px 0 0;
+}
+.split8 i,
+.yesno8-bar i {
+  display: block;
+  height: 100%;
+}
+.split8-yes {
+  background: #2f9e7d;
+}
+.split8-mid {
+  background: #c9bfe8;
+}
+.split8-no {
+  background: #e08a5c;
+}
+.score8-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.score8-legend .yes {
+  color: #16795f;
+}
+.score8-legend .mid {
+  color: #584581;
+}
+.score8-legend .no {
+  color: #b2471a;
+}
+.yesno8-list {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.yesno8-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+}
+.yesno8-head b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  color: #453d58;
+  white-space: nowrap;
+}
+.yesno8-head b svg:first-child {
+  color: #16795f;
+}
+.yesno8-head b svg + svg {
+  color: #b2471a;
+  margin-left: 6px;
+}
+.yesno8-empty .yesno8-head b {
+  color: #8a829c;
+  font-weight: 500;
+}
+.yesno8 small {
+  display: block;
+  color: #645879;
+  font-size: 13px;
+  margin-top: 5px;
+}
+.score8-large .score8-top strong {
+  font-size: 52px;
+}
+.detail8 {
+  overflow-wrap: anywhere;
+}
+.back8 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #5942a0;
+  font-weight: 600;
+  margin-bottom: 18px;
+  min-height: 32px;
+}
+.dir8 .detail8-sub {
+  margin: 4px 0 18px;
+}
+.detail8-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 28px;
+  background: white;
+  border: 1px solid #e1deec;
+  border-radius: 20px;
+  padding: 25px;
+}
+.detail8-summary .yesno8-list {
+  margin: 0;
+}
+.dir8 .detail8-note {
+  font-size: 14px;
+}
+.detail8-people h2,
+.detail8-h2 {
+  font:
+    24px/1.2 Georgia,
+    serif;
+  margin: 26px 0 12px;
+}
+.detail8-people div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.detail8-people a {
+  border: 1px solid #dbd3f1;
+  background: #faf9ff;
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: #4e359d;
+  font-weight: 600;
+  font-size: 14px;
+}
+@media (max-width: 650px) {
+  .detail8-summary {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 18px;
+  }
+  .score8-large .score8-top strong {
+    font-size: 42px;
+  }
+}
+
+/* A review whose text is withheld until sign-in. The blurred text is a placeholder. */
+.locked8 {
+  position: relative;
+  margin: 8px 0 12px;
+}
+.locked8-blur {
+  filter: blur(5px);
+  user-select: none;
+  pointer-events: none;
+}
+.locked8-cta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  background: #ffffff8c;
+  border-radius: 12px;
+  padding: 10px;
+}

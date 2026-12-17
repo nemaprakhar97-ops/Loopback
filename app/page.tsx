@@ -60,6 +60,7 @@ import CheckIns from "@/components/loopback/checkins";
 import EmailImport from "@/components/loopback/email-import";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import { companyStats, type CompanyStats } from "@/lib/levels";
+import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
 import Founder from "@/components/loopback/founder";
@@ -300,6 +301,11 @@ export default function Home() {
   const [consent, setConsent] = useState(false);
   const [chooseReview, setChooseReview] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
+  // Set while the URL names one recruiter or agency, such as #recruiters/agency/<key>.
+  const [recruiterRoute, setRecruiterRoute] = useState<{
+    kind: RecruiterKind;
+    key: string;
+  } | null>(null);
   const [reporting, setReporting] = useState<ExperienceReview | null>(null);
   const [reportReason, setReportReason] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -325,8 +331,11 @@ export default function Home() {
     let live = true;
     function route() {
       const hash = location.hash.slice(1);
-      const next =
-        hash === "review"
+      const recruiter = parseProfileHash(hash);
+      setRecruiterRoute(recruiter);
+      const next = recruiter
+        ? "community"
+        : hash === "review"
           ? "journal"
           : ["analytics", "journal", "community", "about", "founder"].includes(hash)
             ? (hash as View)
@@ -423,6 +432,7 @@ export default function Home() {
   }
   function navigate(next: View) {
     if (next !== "moderation") history.pushState(null, "", "/#" + next);
+    setRecruiterRoute(null);
     window.dispatchEvent(new Event("loopback-view"));
     setView(next);
     window.scrollTo(0, 0);
@@ -704,7 +714,7 @@ export default function Home() {
         );
         if (!reviewing.existing) track("recruiter_shared");
         await reloadFeed();
-        notify("Review shared. Recruiter and manager reviews are unlocked.");
+        notify("Review shared. Thank you for helping other candidates.");
       }
       setReviewing(null);
       navigate("community");
@@ -891,24 +901,54 @@ export default function Home() {
         </a>
       )}
       <span className="sample-pill">{r.isDemo ? "Fictional example" : "Self-reported"}</span>
-      <h3 className="review-title">{r.title}</h3>
-      <p className="review-comment">{r.comment}</p>
-      <div className="fact-grid">
-        {[
-          ["Update promised", r.promised],
-          ["On time", r.promised === "no" ? "N/A" : r.onTime],
-          ["Closure", r.closure],
-          ["Feedback", r.feedback],
-          ["Stage", r.outcome],
-        ].map(([k, v]) => (
-          <div className="fact-item" key={k}>
-            <small>{k}</small>
-            <div>{v}</div>
+      {r.locked ? (
+        <div className="locked8">
+          {/* Placeholder only: the server does not send a locked review's text. */}
+          <div className="locked8-blur" aria-hidden="true">
+            <h3 className="review-title">What this candidate went through</h3>
+            <p className="review-comment">
+              The written experience, the timeline of replies and the feedback this candidate got
+              are shown to signed-in members. Signing up is free and takes one click with Google.
+            </p>
           </div>
-        ))}
-      </div>
-      {!!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
-      {!preview && (
+          <div className="locked8-cta">
+            <b>Sign up free to read this review</b>
+            <a
+              className="button primary"
+              href={
+                "/signin?return_to=" +
+                encodeURIComponent("/" + (typeof location === "undefined" ? "" : location.hash))
+              }
+              target="_top"
+            >
+              Sign up with Google
+            </a>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h3 className="review-title">{r.title}</h3>
+          <p className="review-comment">{r.comment}</p>
+        </>
+      )}
+      {!r.locked && (
+        <div className="fact-grid">
+          {[
+            ["Update promised", r.promised],
+            ["On time", r.promised === "no" ? "N/A" : r.onTime],
+            ["Closure", r.closure],
+            ["Feedback", r.feedback],
+            ["Stage", r.outcome],
+          ].map(([k, v]) => (
+            <div className="fact-item" key={k}>
+              <small>{k}</small>
+              <div>{v}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!r.locked && !!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
+      {!preview && !r.locked && (
         <div className="actions">
           {r.mine ? (
             <>
@@ -1080,16 +1120,16 @@ export default function Home() {
               />
               {session.signedIn && (
                 <EmailImport
+                  email={session.email}
                   records={processes}
                   notify={notify}
-                  onAccepted={(process, created) => {
+                  onAccepted={(changed, created) => {
                     // Imports always go to the real journal, so show it.
                     if (mode === "demo") switchMode("real");
-                    setProcesses((prev) =>
-                      created
-                        ? [process, ...prev]
-                        : prev.map((p) => (p.id === process.id ? process : p)),
-                    );
+                    setProcesses((prev) => {
+                      const ids = new Set(changed.map((p) => p.id));
+                      return [...changed, ...prev.filter((p) => !ids.has(p.id))];
+                    });
                     track("email_import_" + (created ? "new" : "update"));
                   }}
                 />
@@ -1269,24 +1309,23 @@ export default function Home() {
             </>
           ) : view === "community" ? (
             <>
-              <div className="heading-row">
-                <div>
-                  <div className="eyebrow">Before joining · Candidate experiences</div>
-                  <h1 className="page-heading">Do they follow up?</h1>
-                  <p>Check response times and feedback before investing hours in interviews.</p>
+              {!recruiterRoute && (
+                <div className="heading-row">
+                  <div>
+                    <div className="eyebrow">Before joining · Candidate experiences</div>
+                    <h1 className="page-heading">Do they follow up?</h1>
+                    <p>Check response times and feedback before investing hours in interviews.</p>
+                  </div>
+                  {btn("Share an interview", contribute, "primary")}
                 </div>
-                {btn("Share an interview", contribute, "primary")}
-              </div>
-              {!loading && !unlocked && (
+              )}
+              {!loading && !session.signedIn && !recruiterRoute && (
                 <div className="access-note">
-                  Company scores are open to everyone. Share one genuine interview or manager review
-                  to read the detailed reviews and named profiles. Private entries and examples
-                  don’t count.{" "}
-                  {!session.signedIn && (
-                    <a href="/signin?return_to=%2F%23review" target="_top">
-                      Sign in to contribute
-                    </a>
-                  )}
+                  Ratings and scores are open to everyone. Sign up free to read every candidate
+                  review.{" "}
+                  <a href="/signin?return_to=%2F%23community" target="_top">
+                    Sign up with Google
+                  </a>
                 </div>
               )}
               {loading ? (
@@ -1294,13 +1333,17 @@ export default function Home() {
               ) : (
                 <Directory
                   key={String(unlocked)}
-                  data={unlocked ? reviews : exampleReviews}
-                  demo={!unlocked}
+                  // Real reviews are open to everyone (text needs sign-in); examples fill in until there are any.
+                  data={reviews.length ? reviews : exampleReviews}
+                  demo={!reviews.length}
                   // Real company scores are open to everyone; examples fill in until there are any.
                   companies={companies.companies.length ? companies.companies : exampleCompanies}
                   companiesDemo={!companies.companies.length}
                   companyMinimum={companies.minimum}
                   open={(title, items) => setProfile({ title, items })}
+                  route={recruiterRoute}
+                  renderReview={(r) => card(r)}
+                  contribute={contribute}
                 />
               )}
             </>
@@ -1629,12 +1672,7 @@ export default function Home() {
         <Modal wide title={profile.title} onClose={() => setProfile(null)}>
           {profileReviews.map((r) => card(r))}
           {!profileReviews.length && (
-            <div className="access-note">
-              {unlocked
-                ? "No written reviews to show here yet."
-                : "Share one genuine interview or manager review to read the detailed reviews behind these scores."}{" "}
-              {!unlocked && btn("Share an interview", contribute, "primary")}
-            </div>
+            <div className="access-note">No written reviews to show here yet.</div>
           )}
         </Modal>
       )}
