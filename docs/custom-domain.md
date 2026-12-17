@@ -1,6 +1,6 @@
 # Moving Loopback to loopbackjobs.com
 
-Status (2026-12-17): code ready in a pull request, not deployed yet. `loopbackjobs.com` is added as an authorized domain in Google Branding.
+Status (2026-12-17): live. PR 13 is merged and deployed, and Experiments PR 1 is merged. Steps 1 to 5 are done. Step 6 (Google branding verification) is still to do.
 
 Loopback's address becomes **https://loopbackjobs.com**. The old address `loopback.nemaprakhar97.workers.dev` and `www.loopbackjobs.com` stay on and send every visitor to the same page on `loopbackjobs.com` (a permanent 301 redirect, or 308 for form posts), so old links, bookmarks and the old chatgpt.site redirect keep working.
 
