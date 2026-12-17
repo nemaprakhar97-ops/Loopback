@@ -15,6 +15,14 @@ Background and the options considered: [gmail-import-options.md](gmail-import-op
 7. Extracted facts wait in the user's **Email import** list. The user can correct the company and role, and choose which application to add it to (Loopback suggests a match by company). Only then does it change the tracker: new application, stage change, last contact date, and a timeline entry such as "Rejection · Imported from an email (Workday). 4 days after applying."
 8. Imports not reviewed in 30 days are deleted. Turning email import off deletes the address and all waiting imports. Deleting the account deletes both.
 
+## Setup screen and past emails (2026-12-17, after Prakhar's feedback)
+
+Prakhar found the first setup screen too dense. It is now a step-by-step guide for the user's own provider (guessed from their sign-in email; Gmail by default), one step open at a time, each with one button and one line of help. Gmail: add the forwarding address, confirm it (Loopback waits and shows the Confirm button when Gmail's email arrives), create the filter from a pre-filled Gmail search. Outlook, iCloud and others have one step.
+
+**Past emails.** Forwarding rules only act on new mail, so past emails come in as a batch: the app opens Gmail with last year's job emails already searched, and the user selects them, chooses **Forward as attachment** and sends them to their Loopback address. Outlook attaches emails when several are forwarded at once. The Worker reads each attached email separately (`lib/mail-parse.ts`), with the same rules as a single email. **Add all** then adds every import oldest first, so an application is created before its rejection updates it. Imports with no company found stay for the user to fill in.
+
+Free-plan limit to watch: a Worker on the free plan gets about 10 ms of CPU per email received. Reading 50 attached emails took about 20 to 40 ms in a local test, and Cloudflare tolerates only occasional overruns. If a large batch fails, ask users to send smaller groups. The alternative, the Workers Paid plan ($5 a month), needs Prakhar's approval.
+
 ## Send to Loopback buttons
 
 For one-off emails, and for providers that cannot forward automatically. Both send the open email to `POST /api/inbound` with the user's private key (shown in **Email import → Setup and address**). The result is the same as a forwarded email: it waits in the review list.
@@ -42,7 +50,7 @@ Claude can prepare the listing text and walk through each screen.
 - Nothing from an email reaches the tracker without the user pressing **Add to tracker**.
 - Nothing from an email is shared or used in public statistics. Using import timings in company or recruiter statistics needs a separate, explicit opt-in and a decision from Prakhar.
 - The private key (the address's random part) can only add items to that user's review list. It cannot read, change or delete anything.
-- Limits: 200 emails per address per day, 300 waiting imports, 2 MB per email.
+- Limits: 500 emails per address per day, 500 waiting imports, 25 MB per email, 50 attached emails per forwarded batch.
 
 ## Code
 

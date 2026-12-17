@@ -25,7 +25,9 @@
         : "managers"
       : ["journal", "analytics", "community", "review", "about", "founder"].includes(h)
         ? h
-        : "home";
+        : h.startsWith("recruiters/") // a recruiter's page; the name is never sent
+          ? "community"
+          : "home";
   }
   function send(data) {
     return fetch("/api/beta", {
