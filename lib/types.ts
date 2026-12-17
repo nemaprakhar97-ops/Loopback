@@ -137,6 +137,8 @@ export interface ExperienceReview {
   mine?: boolean;
   /** Set when a named person in this review is hidden until enough independent reviews exist. */
   namesHidden?: boolean;
+  /** Set for signed-out visitors: the written review is withheld until they sign in. */
+  locked?: boolean;
 }
 export interface Session {
   signedIn: boolean;

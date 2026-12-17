@@ -6,7 +6,8 @@ Loopback is Prakhar Nema's independent, non-commercial project for job seekers i
 
 - Three review levels: **Company** (hiring experience, responsiveness, efficiency), **Recruiter and HR agency** (communication, ghosting, feedback, accountability), **Interviewer and reporting manager** (conduct, leadership, culture, mentorship).
 - Company-level aggregates may be public. A named individual's ratings are public only after at least **5** credible, independent reviews (provisional threshold).
-- Give value before asking: tracker, ghosting detection, follow-up reminders, portal analytics and company insights work with zero contributions. At least one genuine contribution unlocks detailed community reviews.
+- Give value before asking: tracker, ghosting detection, follow-up reminders, portal analytics and company insights work with zero contributions.
+- Recruiter, agency and company reviews: ratings and meters are open to everyone; signed-out visitors also get the text of one review per profile, and signing in unlocks every written review (Prakhar, 2026-12-17). The server withholds locked text, so the on-screen blur hides nothing. Manager reviews still need one genuine contribution.
 - No sale of individual review data. Loopback must not become another Glassdoor.
 - Manager leadership reviews require a self-declared direct report. Candidates may rate interview conduct only.
 - Private by default; explicit preview and consent before anything is shared. Private notes, timelines, dates, time logs and account identifiers never appear in shared reviews.
