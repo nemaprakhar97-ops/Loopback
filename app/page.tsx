@@ -54,6 +54,7 @@ import {
 } from "@/components/loopback/data";
 import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
+import { NAV_CSS, NAV_HTML, setupNav } from "@/lib/nav";
 import Directory from "@/components/loopback/directory";
 import CheckIns from "@/components/loopback/checkins";
 import EmailImport from "@/components/loopback/email-import";
@@ -325,6 +326,7 @@ export default function Home() {
     const t = setTimeout(() => setToast(null), 6500);
     return () => clearTimeout(t);
   }, [toast]);
+  useEffect(() => setupNav(document), []);
   useEffect(() => {
     let live = true;
     function route() {
@@ -1000,8 +1002,8 @@ export default function Home() {
   }
   const bar = (
     <>
-      <style>{cover.theme}</style>
-      <div dangerouslySetInnerHTML={{ __html: cover.nav }} />
+      <style>{cover.theme + NAV_CSS}</style>
+      <div dangerouslySetInnerHTML={{ __html: NAV_HTML }} />
     </>
   );
   if (view === "founder")
