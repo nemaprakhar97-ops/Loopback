@@ -24,8 +24,8 @@ import {
 /** Imports waiting longer than this are deleted unseen. */
 export const PENDING_DAYS = 30;
 /** Most emails one address accepts in a day, and most waiting imports per user. */
-export const DAILY_LIMIT = 200;
-export const PENDING_LIMIT = 300;
+export const DAILY_LIMIT = 500;
+export const PENDING_LIMIT = 500;
 const CONFIRMATION_HOURS = 48;
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
@@ -162,6 +162,14 @@ export async function clearConfirmation(request: Request): Promise<Response> {
     .bind(owner)
     .run();
   return json({ ok: true });
+}
+
+/** Cheap check before an email is parsed, so unknown addresses cost nothing. */
+export async function addressExists(token: string): Promise<boolean> {
+  if (!/^lb-[a-z0-9]{8,40}$/.test(token)) return false;
+  return Boolean(
+    await database().prepare("SELECT 1 FROM import_addresses WHERE token = ?").bind(token).first(),
+  );
 }
 
 export type IngestResult =
@@ -350,6 +358,95 @@ async function acceptImport(request: Request, id: string, input: JsonObject): Pr
     { process: { ...clean, id: processId, createdAt: now, updatedAt: now }, created: true },
     201,
   );
+}
+
+/**
+ * Adds every waiting import, oldest email first, each to its best-matching
+ * application or a new one. Imports with no company are left for the user to check.
+ */
+export async function acceptAll(request: Request): Promise<Response> {
+  const owner = await user(request);
+  const input = await body(request);
+  if (input.action !== "accept-all") throw new ApiError(400, "Choose what to do with the imports.");
+  const db = database();
+  const pending = await db
+    .prepare("SELECT id, payload FROM email_imports WHERE owner_id = ? LIMIT ?")
+    .bind(owner, PENDING_LIMIT)
+    .all<{ id: string; payload: string }>();
+  const drafts = pending.results
+    .map((r) => ({ id: r.id, draft: JSON.parse(r.payload) as ImportDraft }))
+    .filter((item) => item.draft.company.trim())
+    .sort((a, b) => a.draft.date.localeCompare(b.draft.date));
+  const rows = await db
+    .prepare(
+      "SELECT id, payload, created_at, updated_at FROM interviews WHERE owner_id = ? LIMIT 1000",
+    )
+    .bind(owner)
+    .all<{ id: string; payload: string; created_at: string; updated_at: string }>();
+  const records: Interview[] = rows.results.map((r) => ({
+    ...JSON.parse(r.payload),
+    id: r.id,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }));
+  const created = new Set<string>();
+  const changed = new Set<string>();
+  const done: string[] = [];
+  const now = new Date().toISOString();
+  for (const { id, draft } of drafts) {
+    const target = matchProcess(records, draft);
+    if (target) {
+      const next = {
+        ...validateInterview(applyImport(target, draft)),
+        id: target.id,
+        createdAt: target.createdAt,
+        updatedAt: now,
+      };
+      records[records.indexOf(target)] = next;
+      changed.add(target.id);
+    } else {
+      if (records.length >= 1000) break;
+      const id = crypto.randomUUID();
+      records.push({
+        ...validateInterview(newProcessFromImport(draft)),
+        id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      created.add(id);
+    }
+    done.push(id);
+  }
+  const statements: D1PreparedStatement[] = [];
+  for (const record of records) {
+    if (!created.has(record.id) && !changed.has(record.id)) continue;
+    const { id, createdAt: _c, updatedAt: _u, ...payload } = record;
+    statements.push(
+      created.has(id)
+        ? db
+            .prepare(
+              "INSERT INTO interviews (id, owner_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+            )
+            .bind(id, owner, JSON.stringify(payload), now, now)
+        : db
+            .prepare(
+              "UPDATE interviews SET payload = ?, updated_at = ? WHERE id = ? AND owner_id = ?",
+            )
+            .bind(JSON.stringify(payload), now, id, owner),
+    );
+  }
+  for (const id of done)
+    statements.push(
+      db.prepare("DELETE FROM email_imports WHERE id = ? AND owner_id = ?").bind(id, owner),
+    );
+  for (let i = 0; i < statements.length; i += 100) await db.batch(statements.slice(i, i + 100));
+  return json({
+    added: done.length,
+    created: created.size,
+    updated: [...changed].filter((id) => !created.has(id)).length,
+    left: pending.results.length - done.length,
+    processes: records.filter((r) => created.has(r.id) || changed.has(r.id)),
+  });
 }
 
 async function dismissImport(request: Request, id: string): Promise<Response> {

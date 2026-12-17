@@ -18,6 +18,7 @@ for (const [input, output] of [
   ["lib/server.ts", "server.mjs"],
   ["lib/email-import.ts", "email-import.mjs"],
   ["lib/imports.ts", "imports.mjs"],
+  ["lib/mail-parse.ts", "mail-parse.mjs"],
 ]) {
   const source = await readFile(resolve(root, input), "utf8");
   let code = ts.transpileModule(source, {
@@ -952,14 +953,87 @@ checks += 7;
   const done = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
   assert.equal(done.imports.length, 0);
   checks++;
+  // "Add all": past emails, oldest first, matched by company; no-company items stay.
+  {
+    const mail = (
+      subject,
+      text,
+      date,
+      from = "Batch Co Careers <careers@batchco.example.test>",
+    ) => ({
+      from,
+      subject,
+      text,
+      date,
+    });
+    await imports.ingest(
+      mine.key,
+      mail(
+        "Update on your application",
+        "Unfortunately we are not moving forward.",
+        "Thu, 3 Dec 2026 10:00:00 +0530",
+      ),
+      "forward",
+    );
+    await imports.ingest(
+      mine.key,
+      mail(
+        "Application received",
+        "We have received your application for the Ops Lead role.",
+        "Mon, 30 Nov 2026 10:00:00 +0530",
+      ),
+      "forward",
+    );
+    await imports.ingest(
+      mine.key,
+      mail(
+        "Interview invitation",
+        "Can we schedule an interview?",
+        "Tue, 1 Dec 2026 10:00:00 +0530",
+        "noreply@greenhouse.io",
+      ),
+      "forward",
+    );
+    await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, null),
+      undefined,
+      401,
+    );
+    // Another user's "Add all" does not touch imp1's imports.
+    const theirs = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, "mod"),
+    );
+    assert.equal(theirs.added, 0);
+    const all = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, "imp1"),
+    );
+    assert.equal(all.added, 2);
+    assert.equal(all.created, 1);
+    assert.equal(all.left, 1);
+    const batch = all.processes.find((p) => p.company === "Batch Co");
+    assert.equal(batch.stage, "Rejected");
+    assert.equal(batch.appliedDate, "2026-11-30");
+    assert.match(batch.events.at(-1).detail, /3 days after applying/);
+    const leftover = await importCall(
+      "listImports",
+      request("/api/imports", "GET", undefined, "imp1"),
+    );
+    assert.equal(leftover.imports.length, 1);
+    assert.equal(leftover.imports[0].company, "");
+    checks += 9;
+  }
   // Dismissing, resetting and turning off.
   await imports.ingest(mine.key, { ...applied, date: "Tue, 8 Dec 2026 10:00:00 +0530" }, "forward");
   const again = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
-  await importCall(
-    "handleImport",
-    request("/api/imports/x", "POST", { action: "dismiss" }, "imp1"),
-    again.imports[0].id,
-  );
+  for (const item of again.imports)
+    await importCall(
+      "handleImport",
+      request("/api/imports/x", "POST", { action: "dismiss" }, "imp1"),
+      item.id,
+    );
   const reset = await importCall(
     "changeAddress",
     request("/api/imports/address", "POST", { action: "reset" }, "imp1"),
