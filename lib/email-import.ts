@@ -112,11 +112,11 @@ const PATTERNS: [ImportKind, RegExp][] = [
   ],
   [
     "offer",
-    /\b(offer letter|pleased to offer|(extend|extending) (you )?an offer|offer of employment|job offer|letter of intent|congratulations[^.]{0,60}\boffer)\b/i,
+    /\b(offer letter|pleased to offer you (the|a|this) (position|role|job)|(extend|extending) (you )?an offer of employment|offer of employment|job offer|letter of intent)\b/i,
   ],
   [
     "interview",
-    /\b(interview (invitation|invite|scheduled|confirmation|details|slot)|schedule (an|your|the) interview|invite you (to|for) (an |a )?(interview|discussion|conversation|call)|shortlisted for|next round|interview with)\b/i,
+    /\b(interview (invitation|invite|scheduled|confirmation|details|slot)|schedule (an|your|the) interview|invite you (to|for) (an |a )?(interview|discussion|conversation|call)|shortlisted for|next round of (the )?(interview|selection|hiring))\b/i,
   ],
   [
     "assessment",
@@ -127,9 +127,16 @@ const PATTERNS: [ImportKind, RegExp][] = [
     /\b(thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted|sent)|we (have )?received your application|successfully applied|applied successfully|your application (for|to)|application confirmation)\b/i,
   ],
 ];
+// Words that also appear in ordinary mail ("Unfortunately your order is late"). When one
+// of these is the only match, the email also needs job wording, unless it comes from a
+// hiring system. This keeps orders, newsletters and promotions out, even if someone
+// forwards all of their mail by mistake.
+const WEAK = /^(unfortunately|other candidates|assignment|case study|take[- ]home)$/i;
+const JOB_CONTEXT =
+  /\b(your application|applied|applying|candidate|candidacy|position|role|opening|vacancy|requisition|recruit(ment|er|ing)?|hiring (team|manager|process)|talent acquisition|resume|cv|job)\b/i;
 // Job alerts and newsletters mention applying but are not about the user's own application.
 const NOISE =
-  /\b(job alert|jobs? (you may|you might|matching|recommended)|recommended jobs|new jobs for you|similar jobs|people also applied|unsubscribe from job alerts|is hiring\b|apply now\b|top jobs)\b/i;
+  /\b(newsletter|view (this email )?in (your )?browser|order (has been )?(shipped|delivered|confirmed)|your order|invoice|otp|one[- ]time password|webinar|% off|sale ends|job alert|jobs? (you may|you might|matching|recommended)|recommended jobs|new jobs for you|similar jobs|people also applied|unsubscribe from job alerts|is hiring\b|apply now\b|top jobs)\b/i;
 
 const clean = (value: string, max: number) =>
   value
@@ -259,15 +266,18 @@ export function classifyEmail(raw: EmailInput, now = new Date()): ImportDraft | 
   const text = input.text.slice(0, 20000);
   const head = subject + "\n" + text.slice(0, 6000);
   if (NOISE.test(subject) || (NOISE.test(head) && !/\byour application\b/i.test(head))) return null;
+  const sender = parseAddress(input.from);
+  const domain = domainOf(sender.address);
+  const trusted = Boolean(portalFor(domain)) || JOB_CONTEXT.test(head);
   let kind: ImportKind | null = null;
-  for (const [name, pattern] of PATTERNS)
-    if (pattern.test(head)) {
+  for (const [name, pattern] of PATTERNS) {
+    const hits = head.match(new RegExp(pattern.source, "gi")) || [];
+    if (hits.some((hit) => trusted || !WEAK.test(hit.trim()))) {
       kind = name;
       break;
     }
+  }
   if (!kind) return null;
-  const sender = parseAddress(input.from);
-  const domain = domainOf(sender.address);
   return {
     kind,
     company: findCompany(subject, text, sender.name, sender.address),

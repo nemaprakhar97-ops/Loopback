@@ -23,6 +23,10 @@ Prakhar found the first setup screen too dense. It is now a step-by-step guide f
 
 Free-plan limit to watch: a Worker on the free plan gets about 10 ms of CPU per email received. Reading 50 attached emails took about 20 to 40 ms in a local test, and Cloudflare tolerates only occasional overruns. If a large batch fails, ask users to send smaller groups. The alternative, the Workers Paid plan ($5 a month), needs Prakhar's approval.
 
+## Forward-all protection (PR 16)
+
+Gmail's forwarding page also offers "Forward a copy of incoming mail", which sends every email. The setup tells users to keep **Disable forwarding** selected, with drawings of each Gmail screen (`components/loopback/gmail-pictures.tsx`). If someone forwards everything anyway, the Worker reads each email, keeps nothing from those that are not clearly about a job, and adds one to `import_addresses.ignored_count` for the day (migration 0016). From 15 ignored emails in a day the app shows a warning with the steps to switch it off. Weak words such as "unfortunately", "assignment" or "case study" only count when the email also mentions an application, role or candidate, or comes from a hiring system.
+
 ## Send to Loopback buttons
 
 For one-off emails, and for providers that cannot forward automatically. Both send the open email to `POST /api/inbound` with the user's private key (shown in **Email import → Setup and address**). The result is the same as a forwarded email: it waits in the review list.

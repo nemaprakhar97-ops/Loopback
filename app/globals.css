@@ -3264,14 +3264,15 @@ textarea::placeholder {
   display: grid;
   gap: 8px;
 }
-.import-wizard li {
+.import-wizard > li {
+  min-width: 0;
   border: 1px solid #e6e1f5;
   border-radius: 12px;
   padding: 10px 12px;
   background: #fff;
 }
-.import-wizard li.later,
-.import-wizard li.done {
+.import-wizard > li.later,
+.import-wizard > li.done {
   background: transparent;
   color: #8a83a0;
 }
@@ -3305,6 +3306,19 @@ textarea::placeholder {
   gap: 8px;
   margin: 10px 0 2px 34px;
   justify-items: start;
+  min-width: 0;
+}
+.import-wizard-body > * {
+  max-width: 100%;
+}
+.import-wizard-body .button {
+  white-space: normal;
+  text-align: left;
+}
+@media (max-width: 480px) {
+  .import-wizard-body {
+    margin-left: 0;
+  }
 }
 .import-wizard-body .hint {
   margin: 0;
@@ -3595,4 +3609,148 @@ textarea::placeholder {
   background: #ffffff8c;
   border-radius: 12px;
   padding: 10px;
+}
+
+/* Email import: numbered clicks, warnings and drawn Gmail screens. */
+.import-clicks {
+  min-width: 0;
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
+.import-clicks li::marker {
+  font-weight: 600;
+  color: #5b48a8;
+}
+.import-warning {
+  border: 1px solid #f0c9c9;
+  background: #fdf3f3;
+  color: #6b2424;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin: 0;
+  font-size: 14px;
+}
+.import-alert {
+  margin-bottom: 12px;
+}
+.gpic {
+  margin: 0;
+  max-width: 460px;
+  width: 100%;
+}
+.gpic figcaption {
+  font-size: 12.5px;
+  color: #6f6787;
+  margin-top: 4px;
+}
+.gpic-screen {
+  border: 1px solid #d9d3ec;
+  border-radius: 10px;
+  background: #fff;
+  padding: 10px;
+  font-size: 12.5px;
+  color: #3c3a44;
+  display: grid;
+  gap: 8px;
+  box-shadow: 0 1px 2px rgba(30, 20, 60, 0.06);
+  overflow: hidden;
+}
+.gpic-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 6px;
+  color: #8a8794;
+}
+.gpic-tabs .on {
+  color: #3c3a44;
+  font-weight: 600;
+  border-bottom: 2px solid #3c3a44;
+}
+.gpic-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.gpic-col,
+.gpic-panel {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.gpic-panel + .gpic-panel {
+  border-top: 1px dashed #e4e1ec;
+  padding-top: 8px;
+}
+.gpic-button {
+  border: 1px solid #c9c6d2;
+  border-radius: 4px;
+  padding: 3px 8px;
+  background: #f7f7f9;
+}
+.gpic-primary {
+  background: #3d6fd9;
+  border-color: #3d6fd9;
+  color: #fff;
+}
+.gpic-link {
+  color: #3d6fd9;
+}
+.gpic-input {
+  display: inline-block;
+  border: 1px solid #c9c6d2;
+  border-radius: 4px;
+  padding: 3px 6px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.gpic-good {
+  color: #217a4b;
+  font-weight: 600;
+}
+.gpic-bad {
+  color: #a33a3a;
+  text-decoration: line-through;
+}
+.gpic-text {
+  margin: 0;
+}
+.gpic-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  width: 100%;
+  align-items: center;
+}
+.gpic-search {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #eef1f6;
+  border-radius: 20px;
+  padding: 6px 10px;
+}
+.gpic-search-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.gpic-icon {
+  font-size: 16px;
+  border-radius: 50%;
+  padding: 0 4px;
+}
+.gpic-click {
+  outline: 2px solid #f08a24;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.import-alert a {
+  color: inherit;
+  text-decoration: underline;
 }

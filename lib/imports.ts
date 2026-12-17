@@ -27,6 +27,8 @@ export const PENDING_DAYS = 30;
 export const DAILY_LIMIT = 500;
 export const PENDING_LIMIT = 500;
 const CONFIRMATION_HOURS = 48;
+/** Dropped (not job-related) emails in one day that suggest all mail is being forwarded. */
+export const FORWARD_ALL_SIGNAL = 15;
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 
 function newToken(): string {
@@ -49,6 +51,7 @@ interface AddressRow {
   confirmation_at: string | null;
   day: string;
   day_count: number;
+  ignored_count: number;
 }
 interface ImportRow {
   id: string;
@@ -94,6 +97,11 @@ export async function listImports(request: Request): Promise<Response> {
     // The token lets the Send to Loopback buttons add imports before the domain is live.
     key: row ? row.token : "",
     enabledAt: row?.consented_at || "",
+    forwardAll: Boolean(
+      row &&
+      row.day === new Date().toISOString().slice(0, 10) &&
+      row.ignored_count >= FORWARD_ALL_SIGNAL,
+    ),
     confirmation: row?.confirmation ? (JSON.parse(row.confirmation) as Confirmation) : null,
     // Oldest email first, so an application is added before its rejection updates it.
     imports: rows.results
@@ -195,9 +203,12 @@ export async function ingest(
   const day = now.toISOString().slice(0, 10);
   const count = row.day === day ? row.day_count : 0;
   if (count >= DAILY_LIMIT) return "limit";
+  const ignored = row.day === day ? row.ignored_count : 0;
   await db
-    .prepare("UPDATE import_addresses SET day = ?, day_count = ? WHERE user_id = ?")
-    .bind(day, count + 1, row.user_id)
+    .prepare(
+      "UPDATE import_addresses SET day = ?, day_count = ?, ignored_count = ? WHERE user_id = ?",
+    )
+    .bind(day, count + 1, ignored, row.user_id)
     .run();
   if (via === "forward") {
     const confirmation = forwardingConfirmation(email);
@@ -212,7 +223,14 @@ export async function ingest(
     }
   }
   const draft = classifyEmail(email, now);
-  if (!draft) return "ignored";
+  if (!draft) {
+    // Only a count is kept, so the app can warn about forwarding all mail.
+    await db
+      .prepare("UPDATE import_addresses SET ignored_count = ignored_count + 1 WHERE user_id = ?")
+      .bind(row.user_id)
+      .run();
+    return "ignored";
+  }
   const pending = await db
     .prepare("SELECT COUNT(*) AS total FROM email_imports WHERE owner_id = ?")
     .bind(row.user_id)
@@ -361,14 +379,18 @@ async function acceptImport(request: Request, id: string, input: JsonObject): Pr
 }
 
 /**
- * Adds every waiting import, oldest email first, each to its best-matching
+ * "dismiss-all" clears the waiting list. "accept-all" adds every waiting import, oldest email first, each to its best-matching
  * application or a new one. Imports with no company are left for the user to check.
  */
 export async function acceptAll(request: Request): Promise<Response> {
   const owner = await user(request);
   const input = await body(request);
-  if (input.action !== "accept-all") throw new ApiError(400, "Choose what to do with the imports.");
   const db = database();
+  if (input.action === "dismiss-all") {
+    await db.prepare("DELETE FROM email_imports WHERE owner_id = ?").bind(owner).run();
+    return json({ ok: true });
+  }
+  if (input.action !== "accept-all") throw new ApiError(400, "Choose what to do with the imports.");
   const pending = await db
     .prepare("SELECT id, payload FROM email_imports WHERE owner_id = ? LIMIT ?")
     .bind(owner, PENDING_LIMIT)
