@@ -1,7 +1,18 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { ArrowLeft, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ExperienceReview as Review } from "@/lib/types";
-import { personKey } from "./data";
 import { NAMED_MIN, type CompanyStats } from "@/lib/levels";
+import {
+  profileHash,
+  recruiterProfiles,
+  shares,
+  type Meter,
+  type RecruiterKind,
+  type RecruiterProfile,
+  type Sentiment,
+} from "@/lib/recruiters";
+
+type Tab = "Individual" | "HR agency" | "Company" | "Interviewer";
 type Item = {
   name: string;
   context: string;
@@ -11,47 +22,35 @@ type Item = {
   hours: string[];
 };
 const norm = (s: string) => s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
-export function groups(data: Review[], type: string) {
+const plural = (n: number, one: string, many = one + "s") => n + " " + (n === 1 ? one : many);
+const kindOf = (tab: Tab): RecruiterKind => (tab === "HR agency" ? "agency" : "individual");
+
+/** Interviewer profiles: first rating per interviewer per review, grouped by company. */
+function interviewers(data: Review[]) {
   const map = new Map<string, Item>();
-  for (const r of data) {
-    function push(
-      key: string,
-      name: string,
-      context: string,
-      score: number,
-      conduct = "",
-      hours = "",
-    ) {
-      const item =
-        map.get(key) ||
-        ({ name, context, reviews: [], scores: [], conduct: [], hours: [] } as Item);
-      if (item.reviews.some((x) => x.id === r.id)) return;
-      item.reviews.push(r);
-      if (score) item.scores.push(score);
-      if (conduct && conduct !== "Not recorded") item.conduct.push(conduct);
-      if (hours && hours !== "Not discussed") item.hours.push(hours);
-      map.set(key, item);
-    }
-    if (type === "Interviewer") {
-      for (const round of r.rounds || [])
-        for (const p of round.people)
-          if (p.name)
-            push(
-              norm(p.name) + "|" + norm(r.company),
-              p.name,
-              r.company,
-              p.rating,
-              p.conduct,
-              p.balance,
-            );
-    } else if (type === "HR agency") {
-      if (r.agency) push(norm(r.agency), r.agency, "Agency · recruiter communication", r.rating);
-    } else if (r.coordinator || r.linkedinUrl)
-      // Reviews whose recruiter name is hidden count only towards the company.
-      push(personKey(r), r.coordinator || "Recruiter", r.agency || r.company, r.rating);
-  }
+  for (const r of data)
+    for (const round of r.rounds || [])
+      for (const p of round.people) {
+        if (!p.name) continue;
+        const key = norm(p.name) + "|" + norm(r.company);
+        const item = map.get(key) || {
+          name: p.name,
+          context: r.company,
+          reviews: [],
+          scores: [],
+          conduct: [],
+          hours: [],
+        };
+        if (item.reviews.some((x) => x.id === r.id)) continue;
+        item.reviews.push(r);
+        if (p.rating) item.scores.push(p.rating);
+        if (p.conduct && p.conduct !== "Not recorded") item.conduct.push(p.conduct);
+        if (p.balance && p.balance !== "Not discussed") item.hours.push(p.balance);
+        map.set(key, item);
+      }
   return [...map.entries()];
 }
+
 function meter(label: string, values: boolean[]) {
   const n = values.length,
     yes = values.filter(Boolean).length,
@@ -80,6 +79,188 @@ function rateMeter(label: string, value: number | null, invert = false) {
     </div>
   );
 }
+
+/** Big positive / negative split, the first thing a candidate reads on a card. */
+function Score({ sentiment, large = false }: { sentiment: Sentiment; large?: boolean }) {
+  const s = shares(sentiment);
+  if (!sentiment.total)
+    return <div className={"score8 score8-empty" + (large ? " score8-large" : "")}>No ratings</div>;
+  const tone = s.positive >= 60 ? "good" : s.negative >= 50 ? "bad" : "mixed";
+  return (
+    <div className={"score8 score8-" + tone + (large ? " score8-large" : "")}>
+      <div className="score8-top">
+        <strong>{s.positive}%</strong>
+        <span>positive</span>
+      </div>
+      <div
+        className="split8"
+        role="img"
+        aria-label={`${s.positive}% positive, ${s.mixed}% mixed, ${s.negative}% negative, from ${plural(sentiment.total, "rating")}`}
+      >
+        <i className="split8-yes" style={{ width: s.positive + "%" }} />
+        <i className="split8-mid" style={{ width: s.mixed + "%" }} />
+        <i className="split8-no" style={{ width: s.negative + "%" }} />
+      </div>
+      <div className="score8-legend">
+        <span className="yes">{s.positive}% positive</span>
+        {s.mixed > 0 && <span className="mid">{s.mixed}% mixed</span>}
+        <span className="no">{s.negative}% negative</span>
+      </div>
+    </div>
+  );
+}
+
+/** One yes/no question, shown as thumbs up against thumbs down. */
+function YesNo({ m, explain = false }: { m: Meter; explain?: boolean }) {
+  const n = m.yes + m.no;
+  const pct = n ? Math.round((m.yes * 100) / n) : 0;
+  return (
+    <div className={"yesno8" + (n ? "" : " yesno8-empty")} title={m.question}>
+      <div className="yesno8-head">
+        <span>{m.label}</span>
+        {n ? (
+          <b aria-label={`${m.yes} yes, ${m.no} no`}>
+            <ThumbsUp aria-hidden size={14} /> {m.yes}
+            <ThumbsDown aria-hidden size={14} /> {m.no}
+          </b>
+        ) : (
+          <b>No answers yet</b>
+        )}
+      </div>
+      <div className="yesno8-bar" aria-hidden>
+        {n > 0 && (
+          <>
+            <i className="split8-yes" style={{ width: pct + "%" }} />
+            <i className="split8-no" style={{ width: 100 - pct + "%" }} />
+          </>
+        )}
+      </div>
+      {explain && <small>{m.question}</small>}
+    </div>
+  );
+}
+
+function track(kind: RecruiterKind, demo: boolean) {
+  if (demo) return;
+  window.dispatchEvent(
+    new CustomEvent("loopback-action", {
+      detail: kind === "agency" ? "agency_opened" : "individual_opened",
+    }),
+  );
+}
+
+function RecruiterCard({ p, demo }: { p: RecruiterProfile; demo: boolean }) {
+  const href = profileHash(p.kind, p.key);
+  const n = p.reviews.length;
+  return (
+    <article className="rc8">
+      <small>
+        {demo ? "Fictional · " : ""}
+        {plural(n, "review")}
+        {n < 5 ? " · Small sample" : ""}
+      </small>
+      <h2>
+        <a href={href} onClick={() => track(p.kind, demo)}>
+          {p.name}
+        </a>
+      </h2>
+      <p>{p.context}</p>
+      <Score sentiment={p.sentiment} />
+      <div className="yesno8-list">
+        {p.meters.map((m) => (
+          <YesNo key={m.id} m={m} />
+        ))}
+      </div>
+      <a className="button secondary" href={href} onClick={() => track(p.kind, demo)}>
+        Read candidate reviews
+      </a>
+    </article>
+  );
+}
+
+function RecruiterDetail({
+  route,
+  data,
+  demo,
+  renderReview,
+  contribute,
+}: {
+  route: { kind: RecruiterKind; key: string };
+  data: Review[];
+  demo: boolean;
+  renderReview: (r: Review) => ReactNode;
+  contribute: () => void;
+}) {
+  const p = recruiterProfiles(data, route.kind).find((x) => x.key === route.key);
+  const back = (
+    <a className="back8" href="#community">
+      <ArrowLeft aria-hidden size={16} /> All recruiters and agencies
+    </a>
+  );
+  if (!p)
+    return (
+      <div className="detail8">
+        {back}
+        <h1 className="page-heading">Profile not available</h1>
+        <div className="access-note">
+          {demo
+            ? "Share one genuine interview or manager review to read named recruiter and agency profiles."
+            : `This profile has no shared reviews yet, or fewer than ${NAMED_MIN} different people have reviewed this person.`}
+          {demo && (
+            <>
+              {" "}
+              <button className="button primary" onClick={contribute}>
+                Share an interview
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  const n = p.reviews.length;
+  const people = p.kind === "agency" ? recruiterProfiles(p.reviews, "individual") : [];
+  return (
+    <div className="detail8">
+      {back}
+      <div className="eyebrow">
+        {demo ? "Fictional example · " : ""}
+        {p.kind === "agency" ? "HR agency" : "Individual recruiter"}
+      </div>
+      <h1 className="page-heading">{p.name}</h1>
+      <p className="detail8-sub">
+        {p.context} · {plural(n, "candidate review")}
+        {n < 5 ? " · Small sample, read the reviews before drawing conclusions" : ""}
+      </p>
+      <section className="detail8-summary" aria-label="Summary">
+        <Score sentiment={p.sentiment} large />
+        <div className="yesno8-list">
+          {p.meters.map((m) => (
+            <YesNo key={m.id} m={m} explain />
+          ))}
+        </div>
+      </section>
+      <p className="detail8-note">
+        4–5 stars count as positive, 3 as mixed and 1–2 as negative. Each meter counts only the
+        reviews where its question applied. Reviews are self-reported and anonymous to readers.
+      </p>
+      {people.length > 0 && (
+        <section className="detail8-people">
+          <h2>Recruiters at this agency</h2>
+          <div>
+            {people.map((x) => (
+              <a key={x.key} href={profileHash("individual", x.key)}>
+                {x.name} · {shares(x.sentiment).positive}% positive
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+      <h2 className="detail8-h2">What candidates said</h2>
+      {p.reviews.map((r) => renderReview(r))}
+    </div>
+  );
+}
+
 function Companies({
   list,
   demo,
@@ -133,6 +314,89 @@ function Companies({
     </>
   );
 }
+
+function Interviewers({
+  data,
+  q,
+  demo,
+  open,
+}: {
+  data: Review[];
+  q: string;
+  demo: boolean;
+  open: (title: string, items: Review[]) => void;
+}) {
+  const people = interviewers(data).filter(([, p]) =>
+    norm([p.name, p.context].join(" ")).includes(norm(q)),
+  );
+  return (
+    <>
+      <div className="profiles8">
+        {people.map(([key, p]) => {
+          const total = p.scores.length,
+            pos = p.scores.filter((n) => n >= 4).length,
+            neg = p.scores.filter((n) => n <= 2).length;
+          const show = () => {
+            if (!demo)
+              window.dispatchEvent(
+                new CustomEvent("loopback-action", { detail: "interviewer_opened" }),
+              );
+            open(p.name, p.reviews);
+          };
+          return (
+            <article key={key}>
+              <small>
+                {demo ? "Fictional · " : ""}
+                {plural(p.reviews.length, "review")}
+                {p.reviews.length < 5 ? " · Small sample" : ""}
+              </small>
+              <h2>
+                <button onClick={show}>{p.name}</button>
+              </h2>
+              <p>{p.context}</p>
+              <div className="vote8">
+                {total ? (
+                  <>
+                    <b>{Math.round((pos * 100) / total)}% positive</b>
+                    <b>{Math.round((neg * 100) / total)}% negative</b>
+                    {pos + neg < total && (
+                      <span>{Math.round(((total - pos - neg) * 100) / total)}% mixed</span>
+                    )}
+                  </>
+                ) : (
+                  "No ratings yet"
+                )}
+              </div>
+              {meter(
+                "Respectful",
+                p.conduct.map((c) => c === "Respectful"),
+              )}
+              {meter(
+                "Clear or flexible hours",
+                p.hours.map((c) => ["Clear boundaries", "Flexible hours"].includes(c)),
+              )}
+              {meter(
+                "Would rate 4 or 5",
+                p.scores.map((n) => n >= 4),
+              )}
+              <button className="button secondary" onClick={show}>
+                Read candidate reviews
+              </button>
+            </article>
+          );
+        })}
+      </div>
+      {!people.length && (
+        <div className="access-note">
+          {q
+            ? "No matching interviewers. Try another name or company."
+            : "No shared interviewer profiles yet."}
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function Directory({
   data,
   open,
@@ -140,6 +404,9 @@ export default function Directory({
   companies,
   companiesDemo,
   companyMinimum,
+  route,
+  renderReview,
+  contribute,
 }: {
   data: Review[];
   open: (title: string, items: Review[]) => void;
@@ -147,40 +414,53 @@ export default function Directory({
   companies: CompanyStats[];
   companiesDemo: boolean;
   companyMinimum: number;
+  /** Set when the URL names one recruiter or agency: shows its detail page. */
+  route: { kind: RecruiterKind; key: string } | null;
+  renderReview: (r: Review) => ReactNode;
+  contribute: () => void;
 }) {
-  const [type, choose] = useState("Company"),
+  const [type, choose] = useState<Tab>(route?.kind === "agency" ? "HR agency" : "Individual"),
     [q, query] = useState("");
+  if (route)
+    return (
+      <div className="dir8">
+        <RecruiterDetail
+          route={route}
+          data={data}
+          demo={demo}
+          renderReview={renderReview}
+          contribute={contribute}
+        />
+      </div>
+    );
   const hiddenCount = demo ? 0 : data.filter((r) => r.namesHidden && !r.mine).length;
   const openCompany = (company: string) =>
     open(
       company,
       data.filter((r) => norm(r.company) === norm(company)),
     );
-  const people = groups(data, type).filter(([, p]) =>
-    norm(
-      [
-        p.name,
-        p.context,
-        ...p.reviews.map((r) =>
-          [r.company, r.coordinator, r.linkedinUrl, r.role, r.agency].join(" "),
-        ),
-      ].join(" "),
-    ).includes(norm(q)),
-  );
+  const recruiterTab = type === "Individual" || type === "HR agency";
+  const profiles = recruiterTab
+    ? recruiterProfiles(data, kindOf(type)).filter((p) =>
+        norm(
+          [
+            p.name,
+            p.context,
+            ...p.reviews.map((r) => [r.company, r.coordinator, r.linkedinUrl, r.agency].join(" ")),
+          ].join(" "),
+        ).includes(norm(q)),
+      )
+    : [];
+  const pick = (t: Tab) => {
+    choose(t);
+    query("");
+  };
   return (
     <div className="dir8">
       <div className="dirHead">
-        <div className="seg8">
-          {["Company", "Individual", "HR agency", "Interviewer"].map((t) => (
-            <button
-              type="button"
-              key={t}
-              aria-pressed={type === t}
-              onClick={() => {
-                choose(t);
-                query("");
-              }}
-            >
+        <div className="seg8" role="group" aria-label="Show reviews of">
+          {(["Individual", "HR agency"] as Tab[]).map((t) => (
+            <button type="button" key={t} aria-pressed={type === t} onClick={() => pick(t)}>
               {t}
             </button>
           ))}
@@ -188,7 +468,13 @@ export default function Directory({
         <input
           aria-label="Search profiles"
           className="input"
-          placeholder="Name, agency, company or LinkedIn URL"
+          placeholder={
+            type === "Company"
+              ? "Company name"
+              : type === "Interviewer"
+                ? "Interviewer or company"
+                : "Name, agency, company or LinkedIn URL"
+          }
           value={q}
           onChange={(e) => query(e.target.value)}
           onBlur={() => {
@@ -198,6 +484,14 @@ export default function Directory({
               );
           }}
         />
+      </div>
+      <div className="more8" role="group" aria-label="Other views">
+        <span>Also see</span>
+        {(["Company", "Interviewer"] as Tab[]).map((t) => (
+          <button type="button" key={t} aria-pressed={type === t} onClick={() => pick(t)}>
+            {t === "Company" ? "Company scores" : "Interviewers"}
+          </button>
+        ))}
       </div>
       {type === "Company" ? (
         <>
@@ -214,125 +508,39 @@ export default function Directory({
             openCompany={openCompany}
           />
         </>
+      ) : type === "Interviewer" ? (
+        <>
+          <p>
+            {demo ? "Fictional examples only · " : "Self-reported experiences · "}First rating per
+            interviewer per review, grouped by company. A person&apos;s name appears once{" "}
+            {NAMED_MIN} different people have reviewed them.
+          </p>
+          <Interviewers data={data} q={q} demo={demo} open={open} />
+        </>
       ) : (
         <>
           <p>
-            {demo ? "Fictional examples only · " : "Self-reported experiences · "}4–5 stars
-            positive, 3 mixed, 1–2 negative. Meters exclude unanswered items.{" "}
+            {demo ? "Fictional examples only · " : "Self-reported experiences · "}
             {type === "HR agency"
-              ? "Agency scores combine recruiter ratings on agency-linked applications."
-              : type === "Interviewer"
-                ? "First rating per interviewer per review. Names are grouped by company."
-                : "Profiles use the LinkedIn URL or name and employer."}{" "}
-            {type !== "HR agency" &&
-              `A person's name appears once ${NAMED_MIN} different people have reviewed them.`}
-            {type !== "HR agency" &&
+              ? "How placement and HR agencies treat candidates, combined across their recruiters."
+              : `Recruiters and HR contacts, grouped by LinkedIn profile or by name and employer. A person's name appears once ${NAMED_MIN} different people have reviewed them.`}
+            {type === "Individual" &&
               hiddenCount > 0 &&
-              ` ${hiddenCount} ${hiddenCount === 1 ? "review counts" : "reviews count"} towards the company until then.`}
+              ` ${plural(hiddenCount, "review counts", "reviews count")} towards the company until then.`}{" "}
+            Open a name to read what candidates said.
           </p>
           <div className="profiles8">
-            {people.map(([key, p]) => {
-              const a = p.reviews,
-                total = p.scores.length,
-                pos = p.scores.filter((n) => n >= 4).length,
-                neg = p.scores.filter((n) => n <= 2).length;
-              const interviewed = type === "Interviewer";
-              const show = () => {
-                if (!demo)
-                  window.dispatchEvent(
-                    new CustomEvent("loopback-action", {
-                      detail:
-                        type === "Individual"
-                          ? "individual_opened"
-                          : interviewed
-                            ? "interviewer_opened"
-                            : "agency_opened",
-                    }),
-                  );
-                open(p.name, a);
-              };
-              return (
-                <article key={key}>
-                  <small>
-                    {demo ? "Fictional · " : ""}
-                    {a.length} {a.length === 1 ? "review" : "reviews"}
-                    {a.length < 5 ? " · Small sample" : ""}
-                  </small>
-                  <h2>
-                    <button onClick={show}>{p.name}</button>
-                  </h2>
-                  <p>{p.context}</p>
-                  <div className="vote8">
-                    {total ? (
-                      <>
-                        <b>{Math.round((pos * 100) / total)}% positive</b>
-                        <b>{Math.round((neg * 100) / total)}% negative</b>
-                        {pos + neg < total && (
-                          <span>{Math.round(((total - pos - neg) * 100) / total)}% mixed</span>
-                        )}
-                      </>
-                    ) : (
-                      "No ratings yet"
-                    )}
-                  </div>
-                  {interviewed ? (
-                    <>
-                      {meter(
-                        "Respectful",
-                        p.conduct.map((c) => c === "Respectful"),
-                      )}
-                      {meter(
-                        "Clear or flexible hours",
-                        p.hours.map((c) => ["Clear boundaries", "Flexible hours"].includes(c)),
-                      )}
-                      {meter(
-                        "Would rate 4 or 5",
-                        p.scores.map((n) => n >= 4),
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {meter(
-                        "Updates on time",
-                        a
-                          .filter((r) => r.promised === "yes" && r.onTime !== "not-applicable")
-                          .map((r) => r.onTime === "yes"),
-                      )}
-                      {meter(
-                        "Decision communicated",
-                        a.filter((r) => r.closure !== "ongoing").map((r) => r.closure === "yes"),
-                      )}
-                      {meter(
-                        "Feedback provided",
-                        a
-                          .filter((r) => r.feedback !== "Not requested")
-                          .map((r) => !["None", "Requested, no reply"].includes(r.feedback)),
-                      )}
-                      {meter(
-                        "Actionable feedback",
-                        a
-                          .filter(
-                            (r) =>
-                              !["None", "Requested, no reply", "Not requested"].includes(
-                                r.feedback,
-                              ),
-                          )
-                          .map((r) => r.feedback === "Actionable"),
-                      )}
-                    </>
-                  )}
-                  <button className="button secondary" onClick={show}>
-                    Read candidate reviews
-                  </button>
-                </article>
-              );
-            })}
+            {profiles.map((p) => (
+              <RecruiterCard key={p.key} p={p} demo={demo} />
+            ))}
           </div>
-          {!people.length && (
+          {!profiles.length && (
             <div className="access-note">
               {q
-                ? "No matching profiles. Try another name or company."
-                : "No shared profiles in this category yet."}
+                ? "No matching profiles. Try another name, agency or company."
+                : type === "HR agency"
+                  ? "No agency reviews shared yet."
+                  : "No recruiter has enough independent reviews to be named yet."}
             </div>
           )}
         </>

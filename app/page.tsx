@@ -58,6 +58,7 @@ import Directory from "@/components/loopback/directory";
 import CheckIns from "@/components/loopback/checkins";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import { companyStats, type CompanyStats } from "@/lib/levels";
+import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
 import Founder from "@/components/loopback/founder";
@@ -298,6 +299,11 @@ export default function Home() {
   const [consent, setConsent] = useState(false);
   const [chooseReview, setChooseReview] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
+  // Set while the URL names one recruiter or agency, such as #recruiters/agency/<key>.
+  const [recruiterRoute, setRecruiterRoute] = useState<{
+    kind: RecruiterKind;
+    key: string;
+  } | null>(null);
   const [reporting, setReporting] = useState<ExperienceReview | null>(null);
   const [reportReason, setReportReason] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{
@@ -322,8 +328,11 @@ export default function Home() {
     let live = true;
     function route() {
       const hash = location.hash.slice(1);
-      const next =
-        hash === "review"
+      const recruiter = parseProfileHash(hash);
+      setRecruiterRoute(recruiter);
+      const next = recruiter
+        ? "community"
+        : hash === "review"
           ? "journal"
           : ["analytics", "journal", "community", "about", "founder"].includes(hash)
             ? (hash as View)
@@ -420,6 +429,7 @@ export default function Home() {
   }
   function navigate(next: View) {
     if (next !== "moderation") history.pushState(null, "", "/#" + next);
+    setRecruiterRoute(null);
     window.dispatchEvent(new Event("loopback-view"));
     setView(next);
     window.scrollTo(0, 0);
@@ -1250,15 +1260,17 @@ export default function Home() {
             </>
           ) : view === "community" ? (
             <>
-              <div className="heading-row">
-                <div>
-                  <div className="eyebrow">Before joining · Candidate experiences</div>
-                  <h1 className="page-heading">Do they follow up?</h1>
-                  <p>Check response times and feedback before investing hours in interviews.</p>
+              {!recruiterRoute && (
+                <div className="heading-row">
+                  <div>
+                    <div className="eyebrow">Before joining · Candidate experiences</div>
+                    <h1 className="page-heading">Do they follow up?</h1>
+                    <p>Check response times and feedback before investing hours in interviews.</p>
+                  </div>
+                  {btn("Share an interview", contribute, "primary")}
                 </div>
-                {btn("Share an interview", contribute, "primary")}
-              </div>
-              {!loading && !unlocked && (
+              )}
+              {!loading && !unlocked && !recruiterRoute && (
                 <div className="access-note">
                   Company scores are open to everyone. Share one genuine interview or manager review
                   to read the detailed reviews and named profiles. Private entries and examples
@@ -1282,6 +1294,9 @@ export default function Home() {
                   companiesDemo={!companies.companies.length}
                   companyMinimum={companies.minimum}
                   open={(title, items) => setProfile({ title, items })}
+                  route={recruiterRoute}
+                  renderReview={(r) => card(r)}
+                  contribute={contribute}
                 />
               )}
             </>
