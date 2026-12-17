@@ -1,6 +1,6 @@
 # Moving Loopback to loopbackjobs.com
 
-Status (2026-12-17): code ready in a pull request. Not deployed yet.
+Status (2026-12-17): code ready in a pull request, not deployed yet. `loopbackjobs.com` is added as an authorized domain in Google Branding.
 
 Loopback's address becomes **https://loopbackjobs.com**. The old address `loopback.nemaprakhar97.workers.dev` and `www.loopbackjobs.com` stay on and send every visitor to the same page on `loopbackjobs.com` (a permanent 301 redirect, or 308 for form posts), so old links, bookmarks and the old chatgpt.site redirect keep working.
 
@@ -28,10 +28,7 @@ Do steps 1 to 3 before the deploy. If any screen looks different from what is wr
 3. Under **Authorized JavaScript origins**, click **+ Add URI** and type `https://loopbackjobs.com`
 4. Under **Authorized redirect URIs**, click **+ Add URI** and type `https://loopbackjobs.com/auth/callback`
 5. Leave the existing workers.dev entries where they are. Click **Save** at the bottom. Google says it can take a few minutes to apply.
-6. Open [Google Cloud → Branding](https://console.cloud.google.com/auth/branding?project=loopback-518004).
-7. Under **Authorized domains**, click **+ Add domain** and type `loopbackjobs.com`.
-8. Change **Application home page** to `https://loopbackjobs.com`, **Privacy policy link** to `https://loopbackjobs.com/privacy` and **Terms of service link** to `https://loopbackjobs.com/terms`. Click **Save**.
-9. If Google asks you to verify ownership of the domain, don't continue: tell Claude, and the rest still works with steps 1 to 5 alone.
+6. Open [Google Cloud → Branding](https://console.cloud.google.com/auth/branding?project=loopback-518004). Under **Authorized domains**, click **+ Add domain**, type `loopbackjobs.com` and click **Save**. (Done 2026-12-17.) Leave the home page, privacy and terms links on workers.dev until after go-live (step 6 below).
 
 ### 2. Cloudflare: attach the domain to the Worker (about 3 minutes)
 
@@ -62,6 +59,27 @@ The deploy now also manages the domain, so the token GitHub uses needs two more 
 - `https://loopbackjobs.com` opens Loopback, and **Sign in** with Google comes back signed in.
 - `https://loopback.nemaprakhar97.workers.dev/privacy` lands on `https://loopbackjobs.com/privacy`.
 - A test email to an import address still appears in the review list.
+
+### 6. After go-live: Google branding (about 10 minutes)
+
+After step 1, Google's Branding page shows "Your branding needs to be verified before it can be shown to users". Sign-in still works meanwhile. Until branding is verified, Google's sign-in screen shows the address instead of the Loopback name and logo. Google can't verify `workers.dev` because nobody owns it, but it can verify `loopbackjobs.com`. Do this only once `https://loopbackjobs.com` opens Loopback.
+
+**a. Prove to Google you own the domain**
+
+1. Open [Google Search Console](https://search.google.com/search-console/welcome) with the **same Google account** that owns the Cloud project.
+2. In the left box, **Domain**, type `loopbackjobs.com` and click **Continue**.
+3. Google shows a TXT record starting with `google-site-verification=`. Click **Copy**. Leave this tab open.
+4. In a new tab, open [Cloudflare → Websites](https://dash.cloudflare.com/?to=/:account/home/domains), click **loopbackjobs.com**, then **DNS → Records** in the left menu.
+5. Click **+ Add record**. Set **Type** to `TXT`, **Name** to `@`, and paste the copied text into **Content**. Click **Save**. Don't change or delete any other record, because the existing MX and TXT records run email import.
+6. Back in Search Console, click **Verify**. If it says not found, wait 5 minutes and click **Verify** again.
+
+**b. Switch the links and ask Google to verify**
+
+1. Open [Google Cloud → Branding](https://console.cloud.google.com/auth/branding?project=loopback-518004).
+2. Change **Application home page** to `https://loopbackjobs.com`, **Application privacy policy link** to `https://loopbackjobs.com/privacy`, and **Application Terms of Service link** to `https://loopbackjobs.com/terms`.
+3. Click **Save** at the bottom.
+4. On the right, under **Verification status**, click **Verify branding** and follow the prompts. Google usually takes a few working days and may email the project owner.
+5. Optional, after verification: remove `nemaprakhar97.workers.dev` from **Authorized domains**, and the workers.dev entries from the OAuth client in step 1. Keep them until then. They do no harm, and they let old sign-in links finish.
 
 ### Optional, later
 
