@@ -28,6 +28,13 @@ function fields(parsed: Parsed, fallbackFrom = "", fallbackDate = ""): EmailInpu
     subject: parsed.subject || "",
     date: parsed.date || fallbackDate,
     text: (parsed.text || htmlText(parsed.html || "")).slice(0, 20000),
+    to: parsed.to?.[0]?.address ? `${parsed.to[0].name || ""} <${parsed.to[0].address}>` : "",
+    // Only the file names are looked at, never the files.
+    hasCv: parsed.attachments.some((part) =>
+      /\b(cv|resume|résumé|curriculum|cover[ _-]?letter)\b|[_-](cv|resume)\b/i.test(
+        (part.filename || "").replace(/\.[a-z0-9]+$/i, ""),
+      ),
+    ),
   };
 }
 

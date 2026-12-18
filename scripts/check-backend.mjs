@@ -1088,6 +1088,56 @@ checks += 7;
     assert.equal(batch.events.at(-1).from, "automated");
     checks += 5;
   }
+  // An application the user sent from their own address (BCC to Loopback) is kept with
+  // the recipient as the HR contact; their other sent mail is not.
+  {
+    const sent = (subject, text, hasCv) => ({
+      from: "Imp One <imp1@example.test>",
+      to: "Asha Rao <asha.rao@sentco.example.test>",
+      subject,
+      text,
+      date: "Mon, 7 Dec 2026 10:00:00 +0530",
+      hasCv,
+    });
+    assert.equal(
+      await imports.ingest(
+        mine.key,
+        sent(
+          "Application for Data Analyst",
+          "I am writing to apply for the Data Analyst role at Sent Co. Please find attached my CV.",
+          true,
+        ),
+        "forward",
+      ),
+      "stored",
+    );
+    assert.equal(
+      await imports.ingest(mine.key, sent("Lunch?", "Free tomorrow?", false), "forward"),
+      "ignored",
+    );
+    const list = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+    const own = list.imports.find((item) => item.outgoing);
+    assert.equal(own.company, "Sent Co");
+    assert.equal(own.person, "Asha Rao");
+    const added = await importCall(
+      "handleImport",
+      request("/api/imports/x", "POST", { action: "accept" }, "imp1"),
+      own.id,
+      201,
+    );
+    assert.equal(added.process.coordinator, "Asha Rao");
+    assert.equal(added.process.events[0].from, "you");
+    // The same email at another user's address is not their own application.
+    assert.notEqual(
+      await imports.ingest(
+        contributor.key,
+        sent("Application for Data Analyst", "I am writing to apply. My CV is attached.", true),
+        "forward",
+      ),
+      "stored",
+    );
+    checks += 7;
+  }
   // Forwarding all mail by mistake: nothing is stored, a count triggers a warning,
   // and "Clear all" empties only the owner's list.
   {

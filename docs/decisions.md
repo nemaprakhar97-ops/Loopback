@@ -6,7 +6,7 @@ Every product, privacy, hosting and business decision, newest first. Dates are I
 
 - **The tracker is organised by company, with a timeline scale** (PR 17). Prakhar found one company's entries cluttered: five HSBC confirmations piled into one entry. Each application confirmation is now its own application unless it names the same role. The default view groups applications by company (and, in a second view, by HR agency) and shows for each one the days from applying to the first reply, and whether that reply was automated or from a person. Replaces the flat table as the default; table and board remain.
 - **Email import notes who sent each email.** Loopback marks each imported email as sent by a system or by a person, and keeps the person's display name to fill the HR contact. Private to the user like the rest of the tracker; the privacy policy says so.
-- **Applications sent by the user's own email (CV attached) are not imported yet.** Gmail filters only act on incoming mail, so this needs its own flow. Open for discussion.
+- **Applications the user emails themselves are imported** (PR 18, Prakhar said yes). Gmail filters can't act on sent mail, so the user puts their Loopback address in Bcc, or forwards past sent emails as attachments. Recognised by the user's own account address (or a personal address plus application wording and a CV file name). The recipient becomes the HR contact. Loopback only reads attachment file names, never the files. Replaces "not imported yet" from earlier today.
 
 ## 2026-12-17
 

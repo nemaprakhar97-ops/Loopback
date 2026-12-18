@@ -33,7 +33,9 @@ export default function Privacy() {
           access to your mailbox. Each forwarded email is read once, in memory, and only these facts
           are kept: the type of email (for example a rejection), company, role, job portal,
           sender&apos;s domain, subject line, date, whether a person or an automated system sent it
-          and, when a person wrote it, their name (so it can show as your HR contact). The email
+          and, when a person wrote it, their name (so it can show as your HR contact). For an
+          application you emailed yourself, the recipient&apos;s name and domain are kept instead,
+          and only attachment file names are looked at (to spot a CV), never the files. The email
           itself is not stored. Emails that are not about a job application are dropped. Facts you
           don&apos;t add to your tracker are deleted after 30 days, and turning email import off
           deletes them at once.

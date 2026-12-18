@@ -3994,3 +3994,10 @@ textarea::placeholder {
     padding: 12px;
   }
 }
+.from-tag.you {
+  background: #eeebfa;
+  color: #5e499f;
+}
+.email-import h3.import-past-sub {
+  margin-top: 16px;
+}

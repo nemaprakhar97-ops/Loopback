@@ -40,8 +40,8 @@ function Scale({ steps }: { steps: Step[] }) {
             <b>{shortTitle(step.title)}</b>
             <span>{prettyDate(step.date)}</span>
             {step.from && (
-              <span className={"from-tag " + (step.from === "automated" ? "auto" : "person")}>
-                {step.from === "automated" ? "Automated" : "Person"}
+              <span className={"from-tag " + (step.from === "automated" ? "auto" : step.from)}>
+                {step.from === "automated" ? "Automated" : step.from === "you" ? "You" : "Person"}
               </span>
             )}
           </span>

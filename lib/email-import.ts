@@ -25,6 +25,8 @@ export interface ImportDraft {
   automated?: boolean;
   /** The sender's display name when a person wrote the email. Kept private. */
   person?: string;
+  /** True for an application the user sent themselves, such as an email with their CV. */
+  outgoing?: boolean;
 }
 
 export interface EmailInput {
@@ -32,6 +34,10 @@ export interface EmailInput {
   subject: string;
   date: string;
   text: string;
+  /** First recipient, "Name <address>". Used for applications the user sent. */
+  to?: string;
+  /** True when a CV, resume or cover letter seems to be attached. */
+  hasCv?: boolean;
 }
 
 export interface Confirmation {
@@ -194,7 +200,10 @@ export function unwrapForward(input: EmailInput): EmailInput {
   const from = header("From");
   const date = header("Date") || header("Sent");
   const subject = header("Subject");
+  const to = header("To");
   return {
+    ...input,
+    to: to || input.to,
     from: from || input.from,
     date: date || input.date,
     subject: subject || input.subject.replace(/^\s*(fwd?|fw)\s*:\s*/i, ""),
@@ -261,7 +270,7 @@ function findRole(subject: string, text: string): string {
   const patterns = [
     /\b(?:for|to) the (?:position|role|post) of\s+([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in)\b|[\n.,;:!()]|$)/i,
     /\b(?:for|to) the\s+([^\n.,;:!()]{2,80}?)\s+(?:position|role|opening|post|job)\b/i,
-    /\b(?:application|applying|applied)\s+for\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|position|role)\b|[\n.,;:!()]|$)/i,
+    /\b(?:application|applying|applied)\s+for\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|position|role)\b|\s[-–|]\s|[\n.,;:!()]|$)/i,
     /\b(?:position|role|job)\s*[:-]\s*([^\n.,;!()]{2,80})/i,
     /\bindeed application\s*:\s*([^\n,;!()]{2,80})/i,
   ];
@@ -297,9 +306,64 @@ export function senderType(raw: string): { automated: boolean; person: string } 
   return { automated, person: automated ? "" : clean(name, 80) };
 }
 
+// Wording of an application the user wrote themselves.
+const APPLYING =
+  /\b(i am (writing|reaching out) to (apply|express my interest)|i(?:'d| would) like to apply|i (?:am|'m) (applying|interested in applying)|(?:like|wish|want) to apply for|please find (attached|enclosed) my (updated )?(resume|cv|cover letter|profile)|(?:attached|enclosed) (is|are) my (updated )?(resume|cv)|my (updated )?(resume|cv) (is )?(attached|enclosed)|application for the (?:post|position|role) of|application for)\b/i;
+
+/**
+ * An application the user sent: from their own address (or a personal address, with
+ * application wording and a CV), to a recruiter or company. The recipient is the HR
+ * contact; the company comes from the wording or the recipient's domain.
+ */
+function classifyOutgoing(input: EmailInput, self: string, now: Date): ImportDraft | null {
+  const sender = parseAddress(input.from);
+  const recipient = parseAddress(input.to || "");
+  if (!recipient.address || recipient.address === sender.address) return null;
+  const mine = Boolean(self) && sender.address === self.toLowerCase();
+  const subject = clean(input.subject, 300);
+  const head = subject + "\n" + input.text.slice(0, 6000);
+  const wording = APPLYING.test(head);
+  const personal = FREE_MAIL.test(domainOf(sender.address));
+  if (
+    !(mine
+      ? wording || (input.hasCv && JOB_CONTEXT.test(head))
+      : personal && wording && input.hasCv)
+  )
+    return null;
+  const domain = domainOf(recipient.address);
+  const company =
+    findCompany(subject, input.text, "", "") ||
+    (FREE_MAIL.test(domain) ? "" : findCompany("", "", "", "x@" + domain));
+  const name = senderType(input.to || "");
+  return {
+    kind: "applied",
+    company,
+    role: findRole(subject, input.text),
+    portal: "",
+    date: indiaDate(input.date, now),
+    senderDomain: clean(domain, 120),
+    subject: clean(subject, 200),
+    automated: false,
+    person: name.person,
+    outgoing: true,
+  };
+}
+
 /** Reads one email and returns the facts, or null when it is not about the user's own application. */
-export function classifyEmail(raw: EmailInput, now = new Date()): ImportDraft | null {
+export function classifyEmail(
+  raw: EmailInput,
+  now = new Date(),
+  /** The user's own email address, to recognise applications they sent. */
+  self = "",
+): ImportDraft | null {
   const input = unwrapForward(raw);
+  const own = parseAddress(input.from).address;
+  if ((self && own === self.toLowerCase()) || input.to) {
+    const sent = classifyOutgoing(input, self, now);
+    if (sent) return sent;
+    // Anything else the user wrote themselves is not about their application.
+    if (self && own === self.toLowerCase()) return null;
+  }
   const subject = clean(input.subject, 300);
   const text = input.text.slice(0, 20000);
   const head = subject + "\n" + text.slice(0, 6000);
@@ -447,17 +511,21 @@ export function applyImport(process: Interview, draft: ImportDraft): Interview {
     next.appliedDate && draft.kind !== "applied" ? days(next.appliedDate, draft.date) : -1;
   const via = draft.portal || draft.senderDomain || "email";
   const detail =
-    `Imported from an email (${via}).` +
+    (draft.outgoing
+      ? `You applied by email (${draft.senderDomain || "email"}).`
+      : `Imported from an email (${via}).`) +
     (since >= 0 ? ` ${since} day${since === 1 ? "" : "s"} after applying.` : "");
   if (next.events.length < 100)
     next.events.push({
       id: crypto.randomUUID(),
       date: draft.date,
-      title: KIND_LABEL[draft.kind],
+      title: draft.outgoing ? "You applied" : KIND_LABEL[draft.kind],
       detail,
-      ...(draft.automated === undefined
-        ? {}
-        : { from: draft.automated ? ("automated" as const) : ("person" as const) }),
+      ...(draft.outgoing
+        ? { from: "you" as const }
+        : draft.automated === undefined
+          ? {}
+          : { from: draft.automated ? ("automated" as const) : ("person" as const) }),
     });
   return next;
 }
