@@ -98,3 +98,20 @@ Domain: **`loopbackjobs.com`**, bought by Prakhar on Cloudflare Registrar on 202
 5. Tell Claude. Claude will send a test email and check that it appears in the review list.
 
 The website moves to the same domain: see [custom-domain.md](custom-domain.md).
+
+## What each email becomes
+
+| Email says                                               | Tracker step                                     | Stage                           |
+| -------------------------------------------------------- | ------------------------------------------------ | ------------------------------- |
+| Application received / sent                              | Application received                             | Applied                         |
+| Under review                                             | Application under review                         | unchanged                       |
+| Recruiter or agency reaching out                         | Recruiter reached out (agency recorded)          | Screening, only for a new entry |
+| Test or assignment                                       | Assessment or assignment                         | Assignment                      |
+| Interview invite, any round                              | Interview invitation                             | Interviewing                    |
+| Interview moved                                          | Interview rescheduled                            | Interviewing                    |
+| Role on hold, hiring freeze                              | On hold (result "On hold")                       | unchanged                       |
+| Offer, appointment letter, joining date                  | Offer                                            | Offer                           |
+| Rejection at any stage, or offer rescinded               | Rejection, marked automatic (ATS) or by a person | Rejected                        |
+| Withdrawal confirmed, or the user's own withdrawal email | Withdrawn                                        | Withdrawn                       |
+
+Replies are read from the newest message only. Wording that also appears in ordinary mail ("unfortunately", "reschedule", "on hold", "notice period") counts only with job wording or from a hiring system, and only when nothing clearer matched. `lib/email-samples.test.mjs` holds the synthetic test emails.

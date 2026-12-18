@@ -18,6 +18,8 @@ export interface Track {
   steps: Step[];
   /** First reply after applying: days, and whether a system or a person sent it. */
   firstReply: { days: number; from?: "automated" | "person" | "you"; title: string } | null;
+  /** First reply written by a person: it counts for more than an automatic one. */
+  firstPersonReply: { days: number; title: string } | null;
 }
 
 export interface Group {
@@ -28,6 +30,8 @@ export interface Group {
   people: string[];
   /** Agencies (in a company group) or companies (in an agency group). */
   others: string[];
+  /** Rejections sent automatically (usually an ATS screen) and by a person. */
+  rejections: { automated: number; person: number; unknown: number };
   open: number;
   latest: string;
 }
@@ -71,6 +75,7 @@ export function trackFor(process: Interview): Track {
   const start = process.appliedDate || steps[0]?.date || "";
   // The first step is the application; the next one is the first reply.
   const reply = steps.slice(1).find((step) => step.date >= start);
+  const human = steps.slice(1).find((step) => step.date >= start && step.from === "person");
   return {
     process,
     steps,
@@ -81,6 +86,10 @@ export function trackFor(process: Interview): Track {
             from: reply.from,
             title: reply.title,
           }
+        : null,
+    firstPersonReply:
+      human && start
+        ? { days: Math.max(0, daysBetween(start, human.date)), title: human.title }
         : null,
   };
 }
@@ -122,6 +131,7 @@ export function groupRecords(records: Interview[], by: "company" | "agency"): Gr
         tracks,
         people: uniq(items.map((p) => p.coordinator)),
         others: uniq(items.map((p) => (by === "company" ? p.agency : p.company))),
+        rejections: rejectionsIn(tracks),
         open: items.filter((p) => !CLOSED_STAGES.includes(p.stage)).length,
         latest:
           tracks
@@ -138,9 +148,27 @@ export function groupRecords(records: Interview[], by: "company" | "agency"): Gr
     );
 }
 
-/** Average days to the first reply across a group's entries that had one. */
-export function averageFirstReply(tracks: Track[]): { days: number; count: number } | null {
-  const replies = tracks.map((t) => t.firstReply).filter((r) => r !== null);
+/** Counts each application's rejection by who sent it. */
+export function rejectionsIn(tracks: Track[]) {
+  const count = { automated: 0, person: 0, unknown: 0 };
+  for (const track of tracks) {
+    const last = [...track.steps]
+      .reverse()
+      .find((step) => /^(rejection|rejected)$/i.test(step.title));
+    if (last) count[last.from === "automated" || last.from === "person" ? last.from : "unknown"]++;
+    else if (track.process.stage === "Rejected") count.unknown++;
+  }
+  return count;
+}
+
+/** Average days to the first reply (or the first reply from a person) across a group. */
+export function averageFirstReply(
+  tracks: Track[],
+  personOnly = false,
+): { days: number; count: number } | null {
+  const replies = tracks
+    .map((t) => (personOnly ? t.firstPersonReply : t.firstReply))
+    .filter((r) => r !== null);
   if (!replies.length) return null;
   return {
     days: Math.round(replies.reduce((sum, r) => sum + r.days, 0) / replies.length),

@@ -31,14 +31,14 @@ export default function Privacy() {
           <b>Email import (only if you turn it on):</b> you get a private Loopback address and
           create a rule in your own email that forwards recruitment emails to it. Loopback never has
           access to your mailbox. Each forwarded email is read once, in memory, and only these facts
-          are kept: the type of email (for example a rejection), company, role, job portal,
-          sender&apos;s domain, subject line, date, whether a person or an automated system sent it
-          and, when a person wrote it, their name (so it can show as your HR contact). For an
-          application you emailed yourself, the recipient&apos;s name and domain are kept instead,
-          and only attachment file names are looked at (to spot a CV), never the files. The email
-          itself is not stored. Emails that are not about a job application are dropped. Facts you
-          don&apos;t add to your tracker are deleted after 30 days, and turning email import off
-          deletes them at once.
+          are kept: the type of email (for example a rejection), company, recruitment agency (if
+          any), role, job portal, sender&apos;s domain, subject line, date, whether a person or an
+          automated system sent it and, when a person wrote it, their name (so it can show as your
+          HR contact). For an application you emailed yourself, the recipient&apos;s name and domain
+          are kept instead, and only attachment file names are looked at (to spot a CV), never the
+          files. The email itself is not stored. Emails that are not about a job application are
+          dropped. Facts you don&apos;t add to your tracker are deleted after 30 days, and turning
+          email import off deletes them at once.
         </li>
         <li>
           <b>Usage counts:</b> which features are used each day, linked to a random browser ID and a

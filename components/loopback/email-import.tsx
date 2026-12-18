@@ -789,7 +789,8 @@ export default function EmailImport({
                               )
                             )}
                             <span className="email-import-meta">
-                              {edit.role || "Role not stated"} ·{" "}
+                              {edit.role || "Role not stated"}
+                              {item.agency ? ` · via ${item.agency}` : ""} ·{" "}
                               {guess
                                 ? `updates ${guess.role}`
                                 : item.kind !== "applied" &&

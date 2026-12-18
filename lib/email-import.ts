@@ -3,7 +3,17 @@
 // The email body is only read here; nothing in this file stores it.
 import type { Interview, Stage } from "./types";
 
-export type ImportKind = "applied" | "assessment" | "interview" | "offer" | "rejected";
+export type ImportKind =
+  | "applied"
+  | "review"
+  | "outreach"
+  | "assessment"
+  | "interview"
+  | "rescheduled"
+  | "hold"
+  | "offer"
+  | "rejected"
+  | "withdrawn";
 
 /** What Loopback keeps from an email until the user accepts or dismisses it. */
 export interface ImportDraft {
@@ -27,6 +37,8 @@ export interface ImportDraft {
   person?: string;
   /** True for an application the user sent themselves, such as an email with their CV. */
   outgoing?: boolean;
+  /** Recruitment agency that sent the email for a client, when it says so. */
+  agency?: string;
 }
 
 export interface EmailInput {
@@ -54,29 +66,66 @@ export const SUBJECT_PHRASES = [
   "application received",
   "application submitted",
   "application sent",
-  "successfully applied",
   "application was sent",
-  "indeed application",
-  "you have applied",
+  "successfully applied",
   "you applied",
+  "you have applied",
+  "indeed application",
+  "thank you for your interest",
+  "application status",
+  "application update",
+  "your candidature",
+  "your candidacy",
+  "your profile for",
   "interview",
-  "offer letter",
+  "shortlisted",
+  "next round",
   "assessment",
+  "offer letter",
+  "offer of appointment",
+  "job opportunity",
 ];
 const ATS_SENDERS = [
+  // Global hiring systems
   "myworkday.com",
   "myworkdayjobs.com",
   "greenhouse.io",
+  "greenhouse-mail.io",
   "lever.co",
+  "hire.lever.co",
   "successfactors.com",
   "taleo.net",
+  "oraclecloud.com",
   "icims.com",
   "smartrecruiters.com",
   "ashbyhq.com",
+  "workable.com",
+  "jobvite.com",
+  "recruitee.com",
+  "bamboohr.com",
+  "breezy.hr",
+  "teamtailor.com",
+  "eightfold.ai",
+  "avature.net",
+  "applytojob.com",
+  // Indian hiring systems
   "darwinbox.in",
   "keka.com",
   "zohorecruit.com",
+  "zohorecruit.in",
   "freshteam.com",
+  "peoplestrong.com",
+  "turbohire.co",
+  "zwayam.com",
+  // Tests
+  "hackerrank.com",
+  "codility.com",
+  "mettl.com",
+  "hackerearth.com",
+  "testgorilla.com",
+  "imocha.io",
+  // Job sites' own application emails (not their alerts)
+  "jobs-noreply@linkedin.com",
 ];
 /**
  * Gmail search used to create the forwarding filter: emails from hiring systems, or with
@@ -84,14 +133,19 @@ const ATS_SENDERS = [
  */
 export const GMAIL_FILTER =
   `{from:(${ATS_SENDERS.join(" OR ")}) subject:(${SUBJECT_PHRASES.map((p) => `"${p}"`).join(" OR ")})}` +
-  ' -"job alert" -"jobs for you" -"recommended jobs"';
+  ' -"job alert" -"jobs for you" -"recommended jobs" -"jobs matching" -"is hiring"';
 
 export const KIND_LABEL: Record<ImportKind, string> = {
   applied: "Application received",
+  review: "Application under review",
+  outreach: "Recruiter reached out",
   assessment: "Assessment or assignment",
   interview: "Interview invitation",
+  rescheduled: "Interview rescheduled",
+  hold: "On hold",
   offer: "Offer",
   rejected: "Rejection",
+  withdrawn: "Withdrawn",
 };
 
 const PORTALS: [RegExp, string][] = [
@@ -117,40 +171,190 @@ const PORTALS: [RegExp, string][] = [
   [/(^|\.)cutshort\.io$/, "Cutshort"],
   [/(^|\.)wellfound\.com$/, "Wellfound"],
   [/(^|\.)glassdoor\.(com|co\.in)$/, "Glassdoor"],
+  [/(^|\.)oraclecloud\.com$/, "Oracle Recruiting"],
+  [/(^|\.)workable(mail)?\.com$/, "Workable"],
+  [/(^|\.)jobvite\.com$/, "Jobvite"],
+  [/(^|\.)recruitee\.com$/, "Recruitee"],
+  [/(^|\.)bamboohr\.com$/, "BambooHR"],
+  [/(^|\.)breezy\.hr$/, "Breezy"],
+  [/(^|\.)teamtailor(-mail)?\.com$/, "Teamtailor"],
+  [/(^|\.)eightfold\.ai$/, "Eightfold"],
+  [/(^|\.)avature\.net$/, "Avature"],
+  [/(^|\.)applytojob\.com$/, "JazzHR"],
+  [/(^|\.)peoplestrong\.com$/, "PeopleStrong"],
+  [/(^|\.)turbohire\.co$/, "TurboHire"],
+  [/(^|\.)zwayam\.com$/, "Zwayam"],
+  [/(^|\.)shine\.com$/, "Shine"],
+  [/(^|\.)apna\.co$/, "apna"],
+  [/(^|\.)internshala\.com$/, "Internshala"],
+  [/(^|\.)hackerrank\.com$/, "HackerRank"],
+  [/(^|\.)codility\.com$/, "Codility"],
+  [/(^|\.)mettl\.com$/, "Mercer Mettl"],
+  [/(^|\.)hackerearth\.com$/, "HackerEarth"],
+  [/(^|\.)testgorilla\.com$/, "TestGorilla"],
+  [/(^|\.)imocha\.io$/, "iMocha"],
 ];
 const FREE_MAIL =
   /^(gmail|googlemail|outlook|hotmail|live|yahoo|ymail|rediffmail|icloud|me|proton|protonmail|zoho|zohomail|aol)\./;
 
-// Order matters: a rejection that also says "thank you for applying" is a rejection.
+const words = (list: string[]) => new RegExp(`\\b(${list.join("|")})\\b`, "i");
+
+// Order matters: the first kind with a clear match wins. A rejection that also says
+// "thank you for applying" is a rejection; a reschedule that says "unfortunately" is a
+// reschedule. Words in WEAK only count when nothing clearer matched.
 const PATTERNS: [ImportKind, RegExp][] = [
   [
+    "withdrawn",
+    words([
+      "(withdrawn|withdrew|have withdrawn) your (application|candidature|candidacy)",
+      "your (application|candidature|candidacy) (has been|was) withdrawn",
+      "(confirm|confirming|processed) (the |your )?withdrawal",
+      "withdrawal of your (application|candidature|candidacy)",
+    ]),
+  ],
+  [
+    "rescheduled",
+    words([
+      "reschedul(e|ed|ing)",
+      "postpone(d|ment)?",
+      "(new|revised|updated|changed) (time|slot|date|timing) for (your|the) (interview|call|discussion|round)",
+      "interview (time|slot|date) (has )?(changed|moved)",
+    ]),
+  ],
+  [
     "rejected",
-    /\b(unfortunately|regret to inform|not (be )?(moving|move|progressing|proceeding) (forward|further|ahead)|decided (not to|to (move|proceed|go) (forward|ahead) with other)|other candidates|not (been )?(selected|shortlisted)|position has (now )?been filled|will not be (taking|considering) your application|unable to (move|take) (you|your application) forward)\b/i,
+    words([
+      "unfortunately",
+      "regret to (inform|let you know|share|advise)",
+      "we regret that",
+      "(are|am) (sorry|afraid) to (inform|let you know|share)",
+      "not (be )?(moving|move|progressing|proceeding|going) (forward|further|ahead)",
+      "(will not|won't|cannot|can't|unable to) (be )?(proceed|proceeding|progress|progressing|move|moving|take|taking) (forward |ahead )?(with )?(you|your (application|candidature|candidacy|profile))",
+      "decided (not to|to (move|proceed|go|progress) (forward|ahead|on) with (an)?other)",
+      "(moved?|moving|proceed(ed|ing)?|go(ne|ing)?|went|progress(ed|ing)?) (forward|ahead|on) with (an)?other (candidate|applicant|profile|individual)s?",
+      "(pursue|pursuing|selected|chosen|chose|select|hire|hired|identified) (an)?other (candidate|applicant|profile|individual)s?",
+      "other candidates",
+      "(closer|better|stronger) (match|fit|aligned)",
+      "(not|isn't|is not|wasn't|was not) (a |the )?(right |good |strong |suitable |close )?(fit|match)",
+      "profile (does not|doesn't|did not|didn't) (match|meet|align|fit)",
+      "not (been )?(selected|shortlisted|chosen|successful|considered)",
+      "(been |were |was )?unsuccessful",
+      "no longer (under consideration|being considered|considering)",
+      "will not be (taking|considering) your application",
+      "not be considered further",
+      "position has (now )?been (filled|closed|cancelled)",
+      "(role|position|requisition|opening|vacancy) (has been|is now|was) (filled|closed|cancelled)",
+      "(keep|retain) your (resume|cv|profile|details) (on file|in our (database|system|records))",
+      "offer (has been |is |was )?(rescinded|revoked|retracted|withdrawn)",
+      "(rescind|revoke|retract|withdraw)(ing)? (the|our|your) offer",
+    ]),
   ],
   [
     "offer",
-    /\b(offer letter|pleased to offer you (the|a|this) (position|role|job)|(extend|extending) (you )?an offer of employment|offer of employment|job offer|letter of intent)\b/i,
+    words([
+      "offer letter",
+      "pleased to offer you (the|a|this) (position|role|job)",
+      "(extend|extending) (you )?an offer( of employment)?",
+      "offer of (employment|appointment)",
+      "appointment letter",
+      "job offer",
+      "letter of intent",
+      "compensation letter",
+      "(you have|you've) been selected for the (role|position|post)",
+      "welcome (aboard|to the team)",
+      "(date of joining|joining date|onboarding)",
+    ]),
+  ],
+  [
+    "hold",
+    words([
+      "(role|position|requisition|opening|hiring|process|vacancy) (is |has been |was )?(put |placed |kept )?on hold",
+      "on hold (for now|for the time being|until)",
+      "(hiring|recruitment) (freeze|pause|is paused|has been paused)",
+      "(temporarily )?paused (the )?(hiring|recruitment|process)",
+    ]),
   ],
   [
     "interview",
-    /\b(interview (invitation|invite|scheduled|confirmation|details|slot)|schedule (an|your|the) interview|invite you (to|for) (an |a )?(interview|discussion|conversation|call)|shortlisted for|next round of (the )?(interview|selection|hiring))\b/i,
+    words([
+      "interview (invitation|invite|scheduled|confirmation|details|slot|request|with|link|call)",
+      "(schedule|set up|arrange|book) (an|your|the|a) (interview|call|discussion|conversation)",
+      "(invite|inviting) you (to|for) (an |a |the )?(next round|interview|discussion|conversation|call|chat)",
+      "would like to (invite you|speak with you|talk to you|connect with you|discuss)",
+      "(share|confirm|let us know) your availability",
+      "(telephonic|phone|video|virtual|technical|hr|managerial|manager|f2f|face[- ]to[- ]face|first|second|third|final|panel|culture|director|leadership|ceo) (interview|round|screening|discussion)",
+      "shortlisted (for|to)",
+      "been shortlisted",
+      "next round",
+      "move (you )?(forward|ahead) to the next",
+      "(you have|you've) been selected for (the )?(next|second|final|technical|hr|interview)",
+    ]),
   ],
   [
     "assessment",
-    /\b(online (assessment|test)|coding (test|challenge|assessment)|take[- ]home|assignment|hackerrank|codility|mettl|hackerearth|aptitude test|case study)\b/i,
+    words([
+      "online (assessment|test)",
+      "coding (test|challenge|assessment|round)",
+      "take[- ]home",
+      "assignment",
+      "hackerrank|codility|mettl|hackerearth|testgorilla|imocha|hirepro|amcat|shl|pymetrics",
+      "aptitude test",
+      "psychometric",
+      "case study",
+      "(complete|take|attempt) the (test|assessment|assignment|challenge)",
+    ]),
+  ],
+  [
+    "outreach",
+    words([
+      "came across your (profile|resume|cv)",
+      "(found|saw|noticed|viewed) your (profile|resume|cv)",
+      "on behalf of (our|my|a) client",
+      "(are you|would you be) (open|interested) (to|in) (exploring|a change|new opportunities|this (role|position|opportunity))",
+      "(exciting|great|suitable|relevant) (job )?(opportunity|opening) (with|at|for)",
+      "(share|send) (me |us )?your (updated )?(cv|resume|profile)",
+      "(current|expected) ctc",
+      "notice period",
+    ]),
+  ],
+  [
+    "review",
+    words([
+      "(application|profile|candidature) is (currently )?(under|in) (review|process|consideration)",
+      "(currently |still )?(reviewing|evaluating|assessing) your (application|profile|candidature)",
+      "being (reviewed|considered|evaluated)",
+      "application (status|update): (in review|under review|in process)",
+    ]),
   ],
   [
     "applied",
-    /\b(thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted|sent)|we (have )?received your application|successfully applied|applied successfully|your application (for|to)|application confirmation|application was sent|indeed application|you (have )?applied (to|for)|items were sent to)\b/i,
+    words([
+      "thank(s| you) for (applying|your application|your interest)",
+      "application (has been |was )?(received|submitted|sent)",
+      "we (have )?received your application",
+      "successfully applied",
+      "applied successfully",
+      "your application (for|to)",
+      "application confirmation",
+      "application was sent",
+      "indeed application",
+      "you (have )?applied (to|for)",
+      "items were sent to",
+      "we('ve| have) received your (resume|cv|profile)",
+      "thank you for (submitting|sharing) your (application|resume|cv|profile)",
+      "received your candidature",
+    ]),
   ],
 ];
+
 // Words that also appear in ordinary mail ("Unfortunately your order is late"). When one
 // of these is the only match, the email also needs job wording, unless it comes from a
 // hiring system. This keeps orders, newsletters and promotions out, even if someone
 // forwards all of their mail by mistake.
-const WEAK = /^(unfortunately|other candidates|assignment|case study|take[- ]home)$/i;
+const WEAK =
+  /^(unfortunately|other candidates|assignment|case study|take[- ]home|shl|amcat|(been |were |was )?unsuccessful|next round|not (been )?considered|would like to (speak with you|talk to you|connect with you|discuss)|(share|confirm|let us know) your availability|(schedule|set up|arrange|book) (an|your|the|a) (call|discussion|conversation)|(invite|inviting) you (to|for) (an |a |the )?(discussion|conversation|call|chat)|(keep|retain) your .*|(closer|better|stronger) (match|fit|aligned)|(not|isn't|is not|wasn't|was not) .*(fit|match)|reschedul(e|ed|ing)|postpone(d|ment)?|being (reviewed|considered|evaluated)|welcome (aboard|to the team)|(date of joining|joining date|onboarding)|notice period|(current|expected) ctc|(exciting|great|suitable|relevant) .*|(found|saw|noticed|viewed) your .*|job offer|(temporarily )?paused .*|on hold .*)$/i;
 const JOB_CONTEXT =
-  /\b(your application|applied|applying|candidate|candidacy|position|role|opening|vacancy|requisition|recruit(ment|er|ing)?|hiring (team|manager|process)|talent acquisition|resume|cv|job)\b/i;
+  /\b(your application|applied|applying|candidate|candidacy|candidature|position|role|opening|vacancy|requisition|recruit(ment|er|ing)?|hiring (team|manager|process)|talent acquisition|resume|cv|job|interview|hr round|offer letter)\b/i;
 // Job alerts and newsletters mention applying but are not about the user's own application.
 const NOISE =
   /\b(newsletter|view (this email )?in (your )?browser|order (has been )?(shipped|delivered|confirmed)|your order|invoice|otp|one[- ]time password|webinar|% off|sale ends|job alert|jobs? (you may|you might|matching|recommended)|recommended jobs|new jobs for you|similar jobs|people also applied|unsubscribe from job alerts|is hiring\b|apply now\b|top jobs)\b/i;
@@ -235,12 +439,12 @@ export function companyKey(value: string): string {
 function findCompany(subject: string, text: string, fromName: string, address: string): string {
   const sources = [subject, text.slice(0, 3000)];
   const patterns = [
+    // Naukri and others: "applied to Senior Analyst at HSBC".
+    /\bapplied (?:to|for)\s+[^\n]{2,80}?\s+at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
     /\b(?:applying|application|applied|interest)\s+(?:to|at|with)\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:for|has|is|was|and|we|-)\b|$)/,
     /\b(?:position|role|opening|opportunity)\s+(?:at|with)\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
     // LinkedIn: "Your application was sent to HSBC". Indeed: "items were sent to HSBC".
     /\b(?:application was|were) sent to\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:for|has|is|was|and|we|-)\b|$)/,
-    // Naukri and others: "applied to Senior Analyst at HSBC".
-    /\bapplied (?:to|for)\s+[^\n]{2,80}?\s+at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
     /\bcareers? at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
     /\bjoin(?:ing)?\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:as|has|is|was|and|we|-)\b|$)/,
   ];
@@ -268,6 +472,7 @@ function findCompany(subject: string, text: string, fromName: string, address: s
 function findRole(subject: string, text: string): string {
   const sources = [subject, text.slice(0, 3000)];
   const patterns = [
+    /\bapplied (?:to|for)\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)\s+at\s+[A-Z]/i,
     /\b(?:for|to) the (?:position|role|post) of\s+([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in)\b|[\n.,;:!()]|$)/i,
     /\b(?:for|to) the\s+([^\n.,;:!()]{2,80}?)\s+(?:position|role|opening|post|job)\b/i,
     /\b(?:application|applying|applied)\s+for\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|position|role)\b|\s[-–|]\s|[\n.,;:!()]|$)/i,
@@ -306,6 +511,10 @@ export function senderType(raw: string): { automated: boolean; person: string } 
   return { automated, person: automated ? "" : clean(name, 80) };
 }
 
+// The user's own words when stepping back from a process.
+const WITHDRAWING =
+  /\b(withdraw(ing)? my (application|candidature|candidacy|name)|no longer (interested|wish to (be considered|proceed|continue))|(decline|declining|not accept(ing)?) (the|your|this) offer|accepted (another|an other|a different) (offer|position|role)|(not|no longer) (be )?(pursuing|proceeding with) (this|the) (role|opportunity|position))\b/i;
+
 // Wording of an application the user wrote themselves.
 const APPLYING =
   /\b(i am (writing|reaching out) to (apply|express my interest)|i(?:'d| would) like to apply|i (?:am|'m) (applying|interested in applying)|(?:like|wish|want) to apply for|please find (attached|enclosed) my (updated )?(resume|cv|cover letter|profile)|(?:attached|enclosed) (is|are) my (updated )?(resume|cv)|my (updated )?(resume|cv) (is )?(attached|enclosed)|application for the (?:post|position|role) of|application for)\b/i;
@@ -320,8 +529,26 @@ function classifyOutgoing(input: EmailInput, self: string, now: Date): ImportDra
   const recipient = parseAddress(input.to || "");
   if (!recipient.address || recipient.address === sender.address) return null;
   const mine = Boolean(self) && sender.address === self.toLowerCase();
-  const subject = clean(input.subject, 300);
-  const head = subject + "\n" + input.text.slice(0, 6000);
+  const subject = clean(stripReplyPrefix(input.subject), 300);
+  const head = subject + "\n" + latestMessage(input.text).slice(0, 6000);
+  // The user withdrawing, or turning down an offer, in their own words.
+  if (mine && WITHDRAWING.test(head)) {
+    const domain = domainOf(recipient.address);
+    return {
+      kind: "withdrawn",
+      company:
+        findCompany(subject, input.text, "", "") ||
+        (FREE_MAIL.test(domain) ? "" : findCompany("", "", "", "x@" + domain)),
+      role: findRole(subject, input.text),
+      portal: "",
+      date: indiaDate(input.date, now),
+      senderDomain: clean(domain, 120),
+      subject: clean(subject, 200),
+      automated: false,
+      person: senderType(input.to || "").person,
+      outgoing: true,
+    };
+  }
   const wording = APPLYING.test(head);
   const personal = FREE_MAIL.test(domainOf(sender.address));
   if (
@@ -349,6 +576,72 @@ function classifyOutgoing(input: EmailInput, self: string, now: Date): ImportDra
   };
 }
 
+// Wording that only automatic emails use, even when sent in a recruiter's name.
+const AUTOMATED_TEXT =
+  /\b(do not reply to this (e-?mail|message)|this (is an|e-?mail is an|e-?mail was|message was) (automated|automatically generated|auto-?generated|system generated)|automatically generated|auto-?generated (e-?mail|message)|this mailbox is not monitored|replies to this (e-?mail|message) (are|will) not)\b/i;
+
+function sentBy(from: string, head: string) {
+  const sender = senderType(from);
+  return AUTOMATED_TEXT.test(head) ? { automated: true, person: "" } : sender;
+}
+
+/** "Re: Fwd: Interview" → "Interview". */
+export function stripReplyPrefix(subject: string): string {
+  return subject.replace(/^\s*((re|aw|sv|antw|fw|fwd)\s*(\[\d+\])?\s*:\s*)+/i, "");
+}
+
+/** The newest message of a reply: everything before "On … wrote:" or a quoted header. */
+export function latestMessage(text: string): string {
+  const cut =
+    /^\s*On\s.{4,200}?wrote:\s*$|^\s*-{2,}\s*(Original Message|Forwarded message)\s*-{2,}|^\s*_{5,}\s*$|^\s*From:\s.+\n\s*(Sent|Date):/im.exec(
+      text,
+    );
+  const top = (cut ? text.slice(0, cut.index) : text)
+    .split("\n")
+    .filter((line) => !/^\s*>/.test(line))
+    .join("\n");
+  // A very short reply ("Thanks!") keeps the quoted text, so the thread still reads.
+  return top.trim().length >= 40 ? top : text;
+}
+
+/** The first kind with a clear match; weak words count only when nothing clearer did. */
+function kindOf(head: string, trusted: boolean): ImportKind | null {
+  const hitsOf = (pattern: RegExp) =>
+    (head.match(new RegExp(pattern.source, "gi")) || []).map((hit) => hit.trim());
+  for (const [name, pattern] of PATTERNS)
+    if (hitsOf(pattern).some((hit) => !WEAK.test(hit))) return name;
+  if (!trusted) return null;
+  for (const [name, pattern] of PATTERNS) if (hitsOf(pattern).length) return name;
+  return null;
+}
+
+const AGENCY_WORDS =
+  /\b(on behalf of (our|my|a) client|(our|my) client|client of ours|(recruitment|staffing|placement|search|manpower|hr|talent|hiring) (firm|agency|consultancy|consultants|consulting|solutions|services|partners?)|executive search|headhunt(er|ing)|hiring partner (for|of))\b/i;
+
+/** The agency's name, when the email says it is recruiting for a client. */
+function agencyOf(head: string, fromName: string, domain: string): string {
+  if (!AGENCY_WORDS.test(head)) return "";
+  if (domain && !FREE_MAIL.test(domain) && !portalFor(domain)) {
+    const parts = domain.split(".");
+    const root =
+      parts.length > 2 && /^(co|com|net|org)$/.test(parts.at(-2)!) ? parts.at(-3) : parts.at(-2);
+    if (root) return root.charAt(0).toUpperCase() + root.slice(1);
+  }
+  // A recruiter on a personal address: "Priya | ABC Consultants".
+  const org = /[|@,-]\s*([A-Z][\w&. ]{2,60}?)\s*$/.exec(fromName)?.[1];
+  return org ? clean(org, 80) : "Recruitment agency";
+}
+
+/** The client's name, when an agency names it: "our client, Sample Bank, is hiring". */
+function clientOf(text: string): string {
+  const hit =
+    /\b(?:our|my) client,?\s+([A-Z][\w&.' -]{1,60}?)(?=,|\.|\s+(?:is|has|are|-|–|for|in|would|wants|will|needs|requires)\b)/.exec(
+      text.slice(0, 4000),
+    );
+  const name = hit?.[1]?.trim() || "";
+  return /^(a|an|the|one|leading|top|well|large|reputed|global|big)\b/i.test(name) ? "" : name;
+}
+
 /** Reads one email and returns the facts, or null when it is not about the user's own application. */
 export function classifyEmail(
   raw: EmailInput,
@@ -364,31 +657,30 @@ export function classifyEmail(
     // Anything else the user wrote themselves is not about their application.
     if (self && own === self.toLowerCase()) return null;
   }
-  const subject = clean(input.subject, 300);
-  const text = input.text.slice(0, 20000);
+  const subject = clean(stripReplyPrefix(input.subject), 300);
+  // In a reply, only the newest message counts; quoted older messages are ignored.
+  const text = latestMessage(input.text).slice(0, 20000);
   const head = subject + "\n" + text.slice(0, 6000);
   if (NOISE.test(subject) || (NOISE.test(head) && !/\byour application\b/i.test(head))) return null;
   const sender = parseAddress(input.from);
   const domain = domainOf(sender.address);
   const trusted = Boolean(portalFor(domain)) || JOB_CONTEXT.test(head);
-  let kind: ImportKind | null = null;
-  for (const [name, pattern] of PATTERNS) {
-    const hits = head.match(new RegExp(pattern.source, "gi")) || [];
-    if (hits.some((hit) => trusted || !WEAK.test(hit.trim()))) {
-      kind = name;
-      break;
-    }
-  }
+  const kind = kindOf(head, trusted);
   if (!kind) return null;
+  const agency = agencyOf(head, sender.name, domain);
+  const client = agency ? clientOf(text) : "";
   return {
     kind,
-    company: findCompany(subject, text, sender.name, sender.address),
+    company: agency
+      ? client || `Client of ${agency}`
+      : findCompany(subject, text, sender.name, sender.address),
     role: findRole(subject, text),
     portal: portalFor(domain),
     date: indiaDate(input.date, now),
     senderDomain: clean(domain, 120),
     subject: clean(subject, 200),
-    ...senderType(input.from),
+    ...sentBy(input.from, head),
+    ...(agency ? { agency } : {}),
   };
 }
 
@@ -426,14 +718,24 @@ export function forwardingConfirmation(input: EmailInput): Confirmation | null {
   return { provider, code, link: link.slice(0, 600) };
 }
 
-const STAGE_FOR: Record<ImportKind, Stage> = {
+// Kinds without a stage (under review, on hold) record the step and keep the stage.
+const STAGE_FOR: Partial<Record<ImportKind, Stage>> = {
   applied: "Applied",
+  outreach: "Screening",
   assessment: "Assignment",
   interview: "Interviewing",
+  rescheduled: "Interviewing",
   offer: "Offer",
   rejected: "Rejected",
+  withdrawn: "Withdrawn",
 };
-const RESULT_FOR: Partial<Record<ImportKind, string>> = { offer: "Offer", rejected: "Rejected" };
+const RESULT_FOR: Partial<Record<ImportKind, string>> = {
+  offer: "Offer",
+  rejected: "Rejected",
+  withdrawn: "Withdrew",
+  hold: "On hold",
+};
+const FINAL: ImportKind[] = ["offer", "rejected", "withdrawn"];
 const DAY = 86400000;
 const days = (from: string, to: string) =>
   Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / DAY);
@@ -476,8 +778,8 @@ export function newProcessFromImport(draft: ImportDraft): Omit<Interview, "id"> 
     stage: "Applied",
     coordinator: "",
     linkedinUrl: "",
-    agency: "",
     channel: draft.portal ? "Job portal" : "Email",
+    agency: draft.agency || "",
     source: draft.portal,
     appliedDate: draft.kind === "applied" ? draft.date : "",
     lastContact: "",
@@ -493,6 +795,7 @@ export function applyImport(process: Interview, draft: ImportDraft): Interview {
   const next: Interview = { ...process, events: [...(process.events || [])] };
   if (!next.source && draft.portal) next.source = draft.portal;
   if (!next.coordinator && draft.person) next.coordinator = draft.person;
+  if (!next.agency && draft.agency) next.agency = draft.agency;
   if (draft.kind === "applied") {
     if (!next.appliedDate || draft.date < next.appliedDate) next.appliedDate = draft.date;
   } else {
@@ -500,11 +803,14 @@ export function applyImport(process: Interview, draft: ImportDraft): Interview {
     next.nextUpdate = "";
     // Never move a closed application backwards because an older email arrived late.
     const closed = ["Offer", "Rejected", "Withdrawn"].includes(next.stage);
-    if (!closed || draft.kind === "offer" || draft.kind === "rejected") {
-      next.stage = STAGE_FOR[draft.kind];
+    const stage = STAGE_FOR[draft.kind];
+    // Recruiter outreach only starts a process; it never moves one back.
+    const backwards = draft.kind === "outreach" && next.stage !== "Applied";
+    if (!closed || FINAL.includes(draft.kind)) {
+      if (stage && !backwards) next.stage = stage;
       if (RESULT_FOR[draft.kind]) next.result = RESULT_FOR[draft.kind];
     }
-    if (draft.kind === "interview") next.interviewed = true;
+    if (draft.kind === "interview" || draft.kind === "rescheduled") next.interviewed = true;
     if (draft.kind === "offer") next.offered = true;
   }
   const since =
@@ -512,14 +818,20 @@ export function applyImport(process: Interview, draft: ImportDraft): Interview {
   const via = draft.portal || draft.senderDomain || "email";
   const detail =
     (draft.outgoing
-      ? `You applied by email (${draft.senderDomain || "email"}).`
+      ? draft.kind === "withdrawn"
+        ? `You withdrew by email (${draft.senderDomain || "email"}).`
+        : `You applied by email (${draft.senderDomain || "email"}).`
       : `Imported from an email (${via}).`) +
     (since >= 0 ? ` ${since} day${since === 1 ? "" : "s"} after applying.` : "");
   if (next.events.length < 100)
     next.events.push({
       id: crypto.randomUUID(),
       date: draft.date,
-      title: draft.outgoing ? "You applied" : KIND_LABEL[draft.kind],
+      title: draft.outgoing
+        ? draft.kind === "withdrawn"
+          ? "You withdrew"
+          : "You applied"
+        : KIND_LABEL[draft.kind],
       detail,
       ...(draft.outgoing
         ? { from: "you" as const }
