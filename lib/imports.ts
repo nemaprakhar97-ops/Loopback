@@ -222,7 +222,12 @@ export async function ingest(
       return "confirmation";
     }
   }
-  const draft = classifyEmail(email, now);
+  // The user's own address, to recognise applications they sent (with their CV).
+  const self = await db
+    .prepare("SELECT email FROM users WHERE id = ?")
+    .bind(row.user_id)
+    .first<{ email: string }>();
+  const draft = classifyEmail(email, now, self?.email || "");
   if (!draft) {
     // Only a count is kept, so the app can warn about forwarding all mail.
     await db

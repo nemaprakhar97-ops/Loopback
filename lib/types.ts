@@ -76,7 +76,7 @@ export interface JournalEvent {
   title: string;
   detail: string;
   /** For imported emails: sent by a hiring system, or written by a person. */
-  from?: "automated" | "person";
+  from?: "automated" | "person" | "you";
 }
 export interface Interview {
   rounds?: Round[];

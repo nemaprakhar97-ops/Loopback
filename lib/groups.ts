@@ -8,7 +8,7 @@ import { daysBetween } from "./tracker";
 export interface Step {
   date: string;
   title: string;
-  from?: "automated" | "person";
+  from?: "automated" | "person" | "you";
   /** Days since the previous step, or null for the first one. */
   gap: number | null;
 }
@@ -17,7 +17,7 @@ export interface Track {
   process: Interview;
   steps: Step[];
   /** First reply after applying: days, and whether a system or a person sent it. */
-  firstReply: { days: number; from?: "automated" | "person"; title: string } | null;
+  firstReply: { days: number; from?: "automated" | "person" | "you"; title: string } | null;
 }
 
 export interface Group {
@@ -33,21 +33,25 @@ export interface Group {
 }
 
 const APPLIED = "Application received";
+const isApplied = (title: string) => /^(Application received|You applied|Applied)$/.test(title);
 
 /** Timeline steps for one entry, oldest first, starting with the application date. */
 export function stepsFor(process: Interview): Step[] {
   const events: Pick<JournalEvent, "date" | "title" | "from">[] = [...(process.events || [])]
     .filter((event) => event.date)
     .sort((a, b) => a.date.localeCompare(b.date));
-  // Several confirmations for one application add nothing: keep the first.
-  const seen = new Set<string>();
+  // Several confirmations for one application add nothing: keep the first. When the
+  // user applied by email, the first automatic acknowledgement counts as a reply.
+  let start = "";
+  let acknowledged = false;
   const kept = events.filter((event) => {
-    if (event.title !== APPLIED) return true;
-    if (seen.has(APPLIED)) return false;
-    seen.add(APPLIED);
-    return true;
+    if (!isApplied(event.title)) return true;
+    if (!start) return ((start = event.title), true);
+    if (start === "You applied" && event.title === APPLIED && !acknowledged)
+      return (acknowledged = true);
+    return false;
   });
-  if (process.appliedDate && !kept.some((event) => event.title === APPLIED))
+  if (process.appliedDate && !kept.some((event) => isApplied(event.title)))
     kept.unshift({ date: process.appliedDate, title: "Applied" });
   let previous = "";
   return kept.map((event) => {
@@ -65,9 +69,8 @@ export function stepsFor(process: Interview): Step[] {
 export function trackFor(process: Interview): Track {
   const steps = stepsFor(process);
   const start = process.appliedDate || steps[0]?.date || "";
-  const reply = steps.find(
-    (step) => step.title !== APPLIED && step.title !== "Applied" && step.date >= start,
-  );
+  // The first step is the application; the next one is the first reply.
+  const reply = steps.slice(1).find((step) => step.date >= start);
   return {
     process,
     steps,

@@ -32,6 +32,9 @@ const STORE = "loopback.import-setup.v1";
 const gmailSearch = (query: string) =>
   "https://mail.google.com/mail/u/0/#search/" + encodeURIComponent(query);
 const PAST_QUERY = GMAIL_FILTER + " newer_than:1y";
+/** Applications the user emailed themselves, with a CV or cover letter attached. */
+const SENT_QUERY =
+  'in:sent has:attachment {filename:cv filename:resume "cover letter" "apply for" "application for" "my resume" "my cv"} newer_than:1y';
 
 function guessProvider(email = ""): Provider {
   const domain = email.split("@")[1]?.toLowerCase() || "";
@@ -283,6 +286,26 @@ function PastEmails({ provider, address }: { provider: Provider; address: string
         )}{" "}
         Up to 50 emails at a time.
       </p>
+      <h3 className="import-past-sub">Applications you emailed yourself</h3>
+      <p className="hint">
+        Emails you sent with your CV are added too, with the person you wrote to as your HR contact.
+        Your other sent emails are ignored.
+      </p>
+      <p className="hint">
+        <b>From now on:</b> when you email an application, put your Loopback address in <b>Bcc</b>.
+        The recruiter doesn&apos;t see it.
+        {provider === "gmail" && (
+          <>
+            {" "}
+            <b>Past ones:</b> open them below and forward them as attachments, as above.
+          </>
+        )}
+      </p>
+      {provider === "gmail" && (
+        <div className="actions">
+          <Open href={gmailSearch(SENT_QUERY)}>Open emails you sent with a CV</Open>
+        </div>
+      )}
     </div>
   );
 }
@@ -719,10 +742,16 @@ export default function EmailImport({
                           <div className="email-import-summary">
                             <span className="email-import-date">{prettyDate(item.date)}</span>{" "}
                             <span className="email-import-kind">{KIND_LABEL[item.kind]}</span>
-                            {item.automated !== undefined && (
-                              <span className={"from-tag " + (item.automated ? "auto" : "person")}>
-                                {item.automated ? "Automated" : item.person || "Person"}
-                              </span>
+                            {item.outgoing ? (
+                              <span className="from-tag you">Sent by you</span>
+                            ) : (
+                              item.automated !== undefined && (
+                                <span
+                                  className={"from-tag " + (item.automated ? "auto" : "person")}
+                                >
+                                  {item.automated ? "Automated" : item.person || "Person"}
+                                </span>
+                              )
                             )}
                             <span className="email-import-meta">
                               {edit.role || "Role not stated"} ·{" "}
