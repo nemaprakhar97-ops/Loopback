@@ -16,6 +16,16 @@ function shortTitle(title: string) {
     }[title] ?? title
   );
 }
+/** Rejections say who sent them: an automatic one is usually an ATS screen. */
+function stepLabel(step: Step) {
+  const short = shortTitle(step.title);
+  if (short !== "Rejected") return short;
+  return step.from === "automated"
+    ? "Auto-rejected (ATS)"
+    : step.from === "person"
+      ? "Rejected by a person"
+      : short;
+}
 function tone(title: string) {
   if (/reject|no reply/i.test(title)) return "bad";
   if (/offer/i.test(title)) return "good";
@@ -37,7 +47,7 @@ function Scale({ steps }: { steps: Step[] }) {
           )}
           <span className="scale-dot" aria-hidden />
           <span className="scale-label">
-            <b>{shortTitle(step.title)}</b>
+            <b>{stepLabel(step)}</b>
             <span>{prettyDate(step.date)}</span>
             {step.from && (
               <span className={"from-tag " + (step.from === "automated" ? "auto" : step.from)}>
@@ -56,9 +66,14 @@ function replyText(track: Track) {
   if (!reply) return "No reply yet";
   const after = `after ${plural(reply.days, "day")}`;
   const what = reply.title.toLowerCase();
-  if (reply.from === "automated") return `First reply: automated ${what} ${after}`;
   if (reply.from === "person") return `First reply: ${what} from a person ${after}`;
-  return `First reply: ${what} ${after}`;
+  const human = track.firstPersonReply;
+  return (
+    (reply.from === "automated"
+      ? `First reply: automated ${what} ${after}`
+      : `First reply: ${what} ${after}`) +
+    (human ? ` · first reply from a person: ${plural(human.days, "day")}` : "")
+  );
 }
 
 /**
@@ -81,6 +96,8 @@ export default function CompanyGroups({
     <div className="company-groups">
       {groups.map((group) => {
         const average = averageFirstReply(group.tracks);
+        const human = averageFirstReply(group.tracks, true);
+        const { automated, person, unknown } = group.rejections;
         return (
           <section key={group.key} className="company-group" aria-label={group.name}>
             <header className="company-group-head">
@@ -101,9 +118,29 @@ export default function CompanyGroups({
                     {group.others.join(", ")}
                   </span>
                 )}
-                {average && (
+                {automated + person + unknown > 0 && (
                   <span>
-                    Replies in {plural(average.days, "day")} on average
+                    Rejected:{" "}
+                    {[
+                      person && `${person} by a person`,
+                      automated && `${automated} automatically (ATS)`,
+                      unknown && `${unknown} not marked`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                )}
+                {human && (
+                  <span className="company-group-human">
+                    A person replied in {plural(human.days, "day")} on average
+                    {human.count < group.tracks.length
+                      ? ` (${human.count} of ${group.tracks.length})`
+                      : ""}
+                  </span>
+                )}
+                {average && (!human || average.days !== human.days) && (
+                  <span>
+                    First reply of any kind in {plural(average.days, "day")} on average
                     {average.count < group.tracks.length
                       ? ` (${average.count} of ${group.tracks.length} replied)`
                       : ""}

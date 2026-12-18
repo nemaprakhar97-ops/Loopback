@@ -4001,3 +4001,7 @@ textarea::placeholder {
 .email-import h3.import-past-sub {
   margin-top: 16px;
 }
+.company-group-human {
+  color: #1d6a41;
+  font-weight: 600;
+}

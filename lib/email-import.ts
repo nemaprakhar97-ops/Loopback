@@ -59,7 +59,14 @@ export const SUBJECT_PHRASES = [
   "indeed application",
   "you have applied",
   "you applied",
+  "thank you for your interest",
+  "update on your application",
+  "regarding your application",
+  "application status",
+  "application update",
+  "your candidature",
   "interview",
+  "shortlisted",
   "offer letter",
   "assessment",
 ];
@@ -125,30 +132,59 @@ const FREE_MAIL =
 const PATTERNS: [ImportKind, RegExp][] = [
   [
     "rejected",
-    /\b(unfortunately|regret to inform|not (be )?(moving|move|progressing|proceeding) (forward|further|ahead)|decided (not to|to (move|proceed|go) (forward|ahead) with other)|other candidates|not (been )?(selected|shortlisted)|position has (now )?been filled|will not be (taking|considering) your application|unable to (move|take) (you|your application) forward)\b/i,
+    new RegExp(
+      [
+        "unfortunately",
+        "regret to (inform|let you know|share|advise)",
+        "we regret that",
+        "(are|am) (sorry|afraid) to (inform|let you know|share)",
+        "not (be )?(moving|move|progressing|proceeding|going) (forward|further|ahead)",
+        "(will not|won't|cannot|can't|unable to) (be )?(proceed|proceeding|progress|progressing|move|moving|take|taking) (forward |ahead )?(with )?(you|your (application|candidature|candidacy|profile))",
+        "decided (not to|to (move|proceed|go|progress) (forward|ahead|on) with (an)?other)",
+        "(moved?|moving|proceed(ed|ing)?|go(ne|ing)?|went|progress(ed|ing)?) (forward|ahead|on) with (an)?other (candidate|applicant|profile|individual)s?",
+        "(pursue|pursuing|selected|chosen|chose|select|hire|hired) (an)?other (candidate|applicant|profile|individual)s?",
+        "other candidates",
+        "(closer|better|stronger) (match|fit|aligned)",
+        "(not|isn't|is not|wasn't|was not) (a |the )?(right |good |strong |suitable |close )?(fit|match)",
+        "profile (does not|doesn't|did not|didn't) (match|meet|align|fit)",
+        "not (been )?(selected|shortlisted|chosen|successful|considered)",
+        "(been |were |was )?unsuccessful",
+        "no longer (under consideration|being considered|considering)",
+        "will not be (taking|considering) your application",
+        "not be considered further",
+        "position has (now )?been (filled|closed|cancelled)",
+        "(role|position|requisition|opening) (has been|is now|was) (filled|closed|cancelled)",
+        "(keep|retain) your (resume|cv|profile|details) (on file|in our (database|system|records))",
+      ]
+        .join("|")
+        .replace(/^/, "\\b(")
+        .replace(/$/, ")\\b"),
+      "i",
+    ),
   ],
   [
     "offer",
-    /\b(offer letter|pleased to offer you (the|a|this) (position|role|job)|(extend|extending) (you )?an offer of employment|offer of employment|job offer|letter of intent)\b/i,
+    /\b(offer letter|pleased to offer you (the|a|this) (position|role|job)|(extend|extending) (you )?an offer( of employment)?|offer of (employment|appointment)|appointment letter|job offer|letter of intent|compensation letter)\b/i,
   ],
   [
     "interview",
-    /\b(interview (invitation|invite|scheduled|confirmation|details|slot)|schedule (an|your|the) interview|invite you (to|for) (an |a )?(interview|discussion|conversation|call)|shortlisted for|next round of (the )?(interview|selection|hiring))\b/i,
+    /\b(interview (invitation|invite|scheduled|confirmation|details|slot|request|with)|(schedule|set up|arrange|book) (an|your|the|a) (interview|call|discussion|conversation)|(invite|inviting) you (to|for) (an |a |the )?(next round|interview|discussion|conversation|call|chat)|would like to (invite you|speak with you|talk to you|connect with you|discuss)|(share|confirm|let us know) your availability|(telephonic|phone|video|virtual|technical|hr|f2f|face[- ]to[- ]face|first|second|final) (interview|round|screening)|shortlisted (for|to)|been shortlisted|next round|move (you )?(forward|ahead) to the next)\b/i,
   ],
   [
     "assessment",
-    /\b(online (assessment|test)|coding (test|challenge|assessment)|take[- ]home|assignment|hackerrank|codility|mettl|hackerearth|aptitude test|case study)\b/i,
+    /\b(online (assessment|test)|coding (test|challenge|assessment|round)|take[- ]home|assignment|hackerrank|codility|mettl|hackerearth|testgorilla|imocha|hirepro|amcat|shl|pymetrics|aptitude test|psychometric|case study|(complete|take|attempt) the (test|assessment|assignment|challenge))\b/i,
   ],
   [
     "applied",
-    /\b(thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted|sent)|we (have )?received your application|successfully applied|applied successfully|your application (for|to)|application confirmation|application was sent|indeed application|you (have )?applied (to|for)|items were sent to)\b/i,
+    /\b(thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted|sent)|we (have )?received your application|successfully applied|applied successfully|your application (for|to)|application confirmation|application was sent|indeed application|you (have )?applied (to|for)|items were sent to|we('ve| have) received your (resume|cv|profile)|thank you for (submitting|sharing) your (application|resume|cv|profile)|received your candidature)\b/i,
   ],
 ];
 // Words that also appear in ordinary mail ("Unfortunately your order is late"). When one
 // of these is the only match, the email also needs job wording, unless it comes from a
 // hiring system. This keeps orders, newsletters and promotions out, even if someone
 // forwards all of their mail by mistake.
-const WEAK = /^(unfortunately|other candidates|assignment|case study|take[- ]home)$/i;
+const WEAK =
+  /^(unfortunately|other candidates|assignment|case study|take[- ]home|shl|(been |were |was )?unsuccessful|next round|not (been )?considered|would like to (speak with you|talk to you|connect with you|discuss)|(share|confirm|let us know) your availability|(schedule|set up|arrange|book) (an|your|the|a) (call|discussion|conversation)|(invite|inviting) you (to|for) (an |a |the )?(discussion|conversation|call|chat)|(keep|retain) your .*|(closer|better|stronger) (match|fit|aligned)|(not|isn't|is not|wasn't|was not) .*(fit|match))$/i;
 const JOB_CONTEXT =
   /\b(your application|applied|applying|candidate|candidacy|position|role|opening|vacancy|requisition|recruit(ment|er|ing)?|hiring (team|manager|process)|talent acquisition|resume|cv|job)\b/i;
 // Job alerts and newsletters mention applying but are not about the user's own application.
@@ -349,6 +385,15 @@ function classifyOutgoing(input: EmailInput, self: string, now: Date): ImportDra
   };
 }
 
+// Wording that only automatic emails use, even when sent in a recruiter's name.
+const AUTOMATED_TEXT =
+  /\b(do not reply to this (e-?mail|message)|this (is an|e-?mail is an|e-?mail was|message was) (automated|automatically generated|auto-?generated|system generated)|automatically generated|auto-?generated (e-?mail|message)|this mailbox is not monitored|replies to this (e-?mail|message) (are|will) not)\b/i;
+
+function sentBy(from: string, head: string) {
+  const sender = senderType(from);
+  return AUTOMATED_TEXT.test(head) ? { automated: true, person: "" } : sender;
+}
+
 /** Reads one email and returns the facts, or null when it is not about the user's own application. */
 export function classifyEmail(
   raw: EmailInput,
@@ -388,7 +433,7 @@ export function classifyEmail(
     date: indiaDate(input.date, now),
     senderDomain: clean(domain, 120),
     subject: clean(subject, 200),
-    ...senderType(input.from),
+    ...sentBy(input.from, head),
   };
 }
 
