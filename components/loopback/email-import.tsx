@@ -10,7 +10,16 @@ import {
   type ImportDraft,
 } from "@/lib/email-import";
 import { prettyDate } from "./data";
-import { AddressPopup, CreateFilter, ForwardingSettings, SearchBar } from "./gmail-pictures";
+import {
+  AddressPopup,
+  CreateFilter,
+  ForwardingSettings,
+  SearchBar,
+  VerifyBox,
+} from "./gmail-pictures";
+
+/** Gmail → Settings → Forwarding and POP/IMAP, where forwarding addresses are added. */
+const GMAIL_FORWARDING = "https://mail.google.com/mail/u/0/#settings/fwdandpop";
 
 type Pending = ImportDraft & { id: string; via: string; receivedAt: string };
 interface Settings {
@@ -95,7 +104,7 @@ interface Step {
   doneLabel: string;
 }
 
-function steps(provider: Provider, s: Settings): Step[] {
+function steps(provider: Provider, s: Settings, reopen: (id: string) => void): Step[] {
   const copy = <Copy text={s.address} label="Copy my Loopback address" />;
   if (provider === "gmail")
     return [
@@ -109,9 +118,13 @@ function steps(provider: Provider, s: Settings): Step[] {
                 <Copy text={s.address} label="Copy my Loopback address" primary />
               </li>
               <li>
-                <Open href="https://mail.google.com/mail/u/0/#settings/fwdandpop">
-                  Open Gmail forwarding settings
-                </Open>
+                <Open href={GMAIL_FORWARDING}>Open Gmail forwarding settings</Open>
+                <span className="hint">
+                  {" "}
+                  Or in Gmail: ⚙ Settings → <b>See all settings</b> → <b>Forwarding and POP/IMAP</b>{" "}
+                  tab. If you use more than one Google account, check it is the right one (top-right
+                  picture).
+                </span>
               </li>
               <li>
                 In the <b>Forwarding</b> row, click <b>Add a forwarding address</b>.
@@ -137,35 +150,43 @@ function steps(provider: Provider, s: Settings): Step[] {
         body: s.confirmation ? (
           <>
             <ol className="import-clicks">
-              <li>
-                {s.confirmation.link ? (
-                  <Open href={s.confirmation.link}>Confirm in Gmail</Open>
-                ) : (
+              {s.confirmation.code && (
+                <li>
                   <Copy
                     text={s.confirmation.code}
                     label={`Copy code ${s.confirmation.code}`}
                     primary
                   />
-                )}
+                </li>
+              )}
+              <li>
+                Go back to the Gmail forwarding page. A <b>Verify</b> box now shows under
+                Forwarding; if it doesn&apos;t, reload the page.{" "}
+                <Open href={GMAIL_FORWARDING}>Open it again</Open>
               </li>
               <li>
-                {s.confirmation.link ? (
-                  <>
-                    On the Google page that opens, click <b>Confirm</b>.
-                  </>
-                ) : (
-                  <>
-                    In Gmail&apos;s Forwarding settings, paste the code in the <b>Verify</b> box.
-                  </>
-                )}
+                Paste the code in the box next to <b>Verify</b>, then click <b>Verify</b>.
               </li>
-              <li>Come back to this page.</li>
             </ol>
+            <VerifyBox address={s.address} code={s.confirmation.code} />
+            {s.confirmation.link && (
+              <p className="hint">
+                Or{" "}
+                <a href={s.confirmation.link} target="_blank" rel="noreferrer noopener">
+                  confirm with Google&apos;s link
+                </a>{" "}
+                and click <b>Confirm</b> on the page that opens.
+              </p>
+            )}
+            <p className="import-warning">
+              After verifying, Gmail shows forwarding options again. Leave <b>Disable forwarding</b>{" "}
+              selected: the filter in the next step does the forwarding.
+            </p>
           </>
         ) : (
           <p className="hint waiting">
-            <span className="spinner" aria-hidden /> Gmail sends Loopback a confirmation email. A
-            Confirm button appears here within a minute.
+            <span className="spinner" aria-hidden /> Gmail sends Loopback a confirmation code. It
+            appears here within a minute, with where to paste it.
           </p>
         ),
         doneLabel: s.confirmation ? "I've confirmed" : "Already confirmed",
@@ -192,6 +213,13 @@ function steps(provider: Provider, s: Settings): Step[] {
                 Click <b>Create filter</b>.
               </li>
             </ol>
+            <p className="import-warning">
+              Does <b>Forward it to</b> only show <b>Add forwarding address</b>? Then Gmail
+              hasn&apos;t confirmed your Loopback address yet.{" "}
+              <button className="subtle-link" onClick={() => reopen("confirm")}>
+                Go back to the confirm step
+              </button>
+            </p>
             <SearchBar />
             <CreateFilter address={s.address} />
           </>
@@ -359,7 +387,14 @@ export default function EmailImport({
       localStorage.setItem(STORE, JSON.stringify(next));
     } catch {}
   };
-  const list = settings ? steps(progress.provider, settings) : [];
+  // Re-open a setup step and every step after it.
+  const reopen = (id: string) => {
+    const all = settings ? steps(progress.provider, settings, reopen) : [];
+    const from = all.findIndex((step) => step.id === id);
+    const later = new Set(all.slice(from).map((step) => step.id));
+    save({ ...progress, done: progress.done.filter((done) => !later.has(done)) });
+  };
+  const list = settings ? steps(progress.provider, settings, reopen) : [];
   const current = list.find((step) => !progress.done.includes(step.id));
   // Job emails arriving means forwarding works, so the setup steps are done.
   const arrived = Boolean(settings?.imports.length);

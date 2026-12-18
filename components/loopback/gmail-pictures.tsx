@@ -34,6 +34,24 @@ export function ForwardingSettings() {
   );
 }
 
+/** After adding the address: the yellow row with the Verify box under Forwarding. */
+export function VerifyBox({ address, code }: { address: string; code: string }) {
+  return (
+    <Frame caption="Same Gmail page: paste the code in this box, then click Verify">
+      <div className="gpic-row">
+        <b>Forwarding:</b>
+        <div className="gpic-col">
+          <span className="gpic-text">Verify {address || "lb-…@loopbackjobs.com"}</span>
+          <div className="gpic-actions">
+            <span className="gpic-input gpic-click">{code || "confirmation code"}</span>
+            <span className="gpic-button gpic-click">Verify</span>
+          </div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
 /** The small window that asks for the forwarding address. */
 export function AddressPopup({ address }: { address: string }) {
   return (
