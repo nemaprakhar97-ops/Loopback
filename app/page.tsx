@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import {
   Activity,
   BriefcaseBusiness,
+  Building2,
   CalendarDays,
   Check,
   CircleCheck,
@@ -58,6 +59,8 @@ import { NAV_CSS, NAV_HTML, setupNav } from "@/lib/nav";
 import Directory from "@/components/loopback/directory";
 import CheckIns from "@/components/loopback/checkins";
 import EmailImport from "@/components/loopback/email-import";
+import CompanyGroups, { Scale } from "@/components/loopback/company-groups";
+import { stepsFor } from "@/lib/groups";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import { companyStats, type CompanyStats } from "@/lib/levels";
 import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
@@ -268,7 +271,7 @@ export default function Home() {
   const [mode, setMode] = useState<"demo" | "real">("demo");
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState("All stages");
-  const [layout, setLayout] = useState<"table" | "board">("table");
+  const [layout, setLayout] = useState<"companies" | "agencies" | "table" | "board">("companies");
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
@@ -1158,13 +1161,22 @@ export default function Home() {
                   <div className="panel-header">
                     <h2 className="panel-title">Interviews</h2>
                     <div className="tab-group">
-                      {(["table", "board"] as const).map((v) => (
+                      {(["companies", "agencies", "table", "board"] as const).map((v) => (
                         <button
                           key={v}
                           className={"tab " + (v === layout ? "active" : "")}
+                          aria-pressed={v === layout}
                           onClick={() => setLayout(v)}
                         >
-                          {v === "table" ? <List /> : <Columns3 />}
+                          {v === "companies" ? (
+                            <Building2 />
+                          ) : v === "agencies" ? (
+                            <Users />
+                          ) : v === "table" ? (
+                            <List />
+                          ) : (
+                            <Columns3 />
+                          )}
                           {v}
                         </button>
                       ))}
@@ -1192,6 +1204,13 @@ export default function Home() {
                     <div className="empty-state">
                       {loading ? "Loading…" : "No matching interviews."}
                     </div>
+                  ) : layout === "companies" || layout === "agencies" ? (
+                    <CompanyGroups
+                      records={visibleRecords}
+                      by={layout === "companies" ? "company" : "agency"}
+                      open={detail}
+                      badge={(x) => <StageBadge stage={x.stage} />}
+                    />
                   ) : layout === "table" ? (
                     <div className="table-scroll">
                       <table className="interview-table">
@@ -1426,26 +1445,42 @@ export default function Home() {
           onClose={() => setSelectedId(null)}
         >
           <p>
-            {selected.coordinator} · {selected.channel} · {selected.agency}
+            {[
+              selected.coordinator && "HR: " + selected.coordinator,
+              selected.agency && "Agency: " + selected.agency,
+              selected.source || selected.channel,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
-          <p>Next update {selected.nextUpdate || "unscheduled"}</p>
+          {!CLOSED_STAGES.includes(selected.stage) && (
+            <p>Next update {selected.nextUpdate ? prettyDate(selected.nextUpdate) : "not set"}</p>
+          )}
           <a className="subtle-link" href={"/managers?q=" + encodeURIComponent(selected.company)}>
             Look up managers at {selected.company}
           </a>
-          <div className="sum8">
-            HR · {selected.hrRating ? selected.hrRating + "/5" : "Unrated"} ·{" "}
-            {selected.quality || "Feedback not recorded"} · {selected.result || selected.stage}
-            <br />~{estimate(selected)} minutes in this entry
-            {selected.elapsedDays ? " · " + selected.elapsedDays + " days elapsed" : ""}
-          </div>
+          {(!!selected.hrRating ||
+            (selected.quality && selected.quality !== "Not recorded") ||
+            estimate(selected) > 0) && (
+            <div className="sum8">
+              HR · {selected.hrRating ? selected.hrRating + "/5" : "Unrated"} ·{" "}
+              {selected.quality || "Feedback not recorded"} · {selected.result || selected.stage}
+              <br />~{estimate(selected)} minutes in this entry
+              {selected.elapsedDays ? " · " + selected.elapsedDays + " days elapsed" : ""}
+            </div>
+          )}
           <RoundSummary privateView rounds={selected.rounds || []} />
           {selected.notes && <div className="note-box">Private notes · {selected.notes}</div>}
           <h3>Timeline</h3>
-          {selected.events.map((ev) => (
-            <p key={ev.id}>
-              {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
-            </p>
-          ))}
+          <Scale steps={stepsFor(selected)} />
+          <details className="timeline-details">
+            <summary>Every entry ({selected.events.length})</summary>
+            {selected.events.map((ev) => (
+              <p key={ev.id}>
+                {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
+              </p>
+            ))}
+          </details>
           <div className="actions">
             {btn("Log time", () => {
               setTargetTime(selected.id);

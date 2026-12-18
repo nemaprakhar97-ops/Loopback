@@ -4,6 +4,7 @@ Changes to Loopback by pull request, newest first. Dates are India time. Why eac
 
 ## In review
 
+- **PR 17:** The tracker is organised by company. A new **Companies** view (now the default) shows each company once, with every role applied for, the HR contacts and a day-by-day scale per application: applied, first reply, and each step after, marked "Automated" or "Person", with the days in between. An **Agencies** view groups the same way by HR agency. Email import: the waiting list is grouped by company with "Add" per company, "Rename" for a whole company, and "Add all" always visible (it was hidden until the setup steps were ticked off); setup counts as done once job emails arrive. Several application confirmations from one company now become separate applications instead of piling onto one. LinkedIn ("Your application was sent to…"), Indeed and Naukri application emails are recognised. The detail panel drops empty fields and shows the scale.
 - **PR 16:** Email import is safe when someone forwards all their mail. Loopback now only accepts emails that are clearly about a job (words like "unfortunately" or "assignment" alone no longer count), keeps nothing from the rest, and shows a warning with the steps to turn forward-all off when it sees many non-job emails in a day. The Gmail setup spells out every click, shows small drawings of each Gmail screen and warns to keep "Disable forwarding" selected. New "Clear all" button for waiting imports.
 
 ## 2026-12-17

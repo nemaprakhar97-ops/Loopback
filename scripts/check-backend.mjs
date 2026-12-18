@@ -1061,6 +1061,32 @@ checks += 7;
     assert.equal(leftover.imports.length, 1);
     assert.equal(leftover.imports[0].company, "");
     checks += 9;
+    // One company's group, with the user's correction: someone else naming the same ids
+    // adds nothing; the owner's named import becomes a new application.
+    const ids = [leftover.imports[0].id];
+    const edits = { [ids[0]]: { company: "Named Later", role: "Ops Lead" } };
+    const stranger = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all", ids, edits }, "a"),
+    );
+    assert.equal(stranger.added, 0);
+    await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all", ids, edits }, null),
+      undefined,
+      401,
+    );
+    const named = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all", ids, edits }, "imp1"),
+    );
+    assert.equal(named.added, 1);
+    assert.equal(named.processes[0].company, "Named Later");
+    assert.equal(named.processes[0].role, "Ops Lead");
+    // Both emails came from systems, not people; the timeline says so.
+    assert.equal(named.processes[0].events.at(-1).from, "automated");
+    assert.equal(batch.events.at(-1).from, "automated");
+    checks += 5;
   }
   // Forwarding all mail by mistake: nothing is stored, a count triggers a warning,
   // and "Clear all" empties only the owner's list.
