@@ -190,6 +190,7 @@ export function validateInterview(raw: unknown): Omit<Interview, "id" | "created
       date: eventDate(item.date),
       title: textField(item.title, "Timeline title", 160, 1),
       detail: textField(item.detail, "Timeline detail", 2000, 0, true),
+      ...(item.from === "automated" || item.from === "person" ? { from: item.from } : {}),
     };
   });
   if (new Set(events.map((event) => event.id)).size !== events.length)

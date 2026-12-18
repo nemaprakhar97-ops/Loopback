@@ -3754,3 +3754,243 @@ textarea::placeholder {
   color: inherit;
   text-decoration: underline;
 }
+
+/* Tracker grouped by company or HR agency, with a day-by-day scale per application. */
+.company-groups {
+  display: grid;
+  gap: 14px;
+}
+.company-group {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  padding: 14px 16px;
+  min-width: 0;
+}
+.company-group-head h3 {
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.company-group-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #6f6787;
+}
+.company-group-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.company-track {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  min-width: 0;
+}
+.company-track-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.company-track-role {
+  background: transparent;
+  padding: 4px 0;
+  min-height: 32px;
+  font: inherit;
+  font-weight: 600;
+  color: #3d3363;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: #d9d3ec;
+  text-underline-offset: 4px;
+}
+.company-track-reply {
+  margin: 2px 0 6px;
+  font-size: 13.5px;
+  color: #6f6787;
+}
+.scale {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 10px;
+}
+.scale-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.scale-gap {
+  align-self: center;
+  margin: 0 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px dashed #c9c0e6;
+  font-size: 12px;
+  color: #5e499f;
+  white-space: nowrap;
+}
+.scale-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: #7460bd;
+}
+.tone-start .scale-dot {
+  background: #8d86a3;
+}
+.tone-bad .scale-dot {
+  background: #b54040;
+}
+.tone-good .scale-dot {
+  background: #217a4b;
+}
+.scale-label {
+  display: grid;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #6f6787;
+}
+.scale-label b {
+  color: #241d3b;
+  font-size: 14px;
+}
+.scale-empty {
+  font-size: 13px;
+  color: #6f6787;
+}
+.from-tag {
+  display: inline-block;
+  width: fit-content;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.scale-label .from-tag {
+  margin: 2px 0 0;
+}
+.from-tag.auto {
+  background: #f0eef5;
+  color: #6f6787;
+}
+.from-tag.person {
+  background: #e3f4ea;
+  color: #1d6a41;
+}
+.timeline-details {
+  margin-top: 10px;
+  font-size: 14px;
+}
+.timeline-details summary {
+  cursor: pointer;
+  color: #5e499f;
+  font-weight: 600;
+}
+
+/* Email import review list, grouped by company. */
+.import-review {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+.import-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f7f5fd;
+  border: 1px solid #e6e1f5;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.import-review-head p {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.import-group {
+  border: 1px solid #e6e1f5;
+  border-radius: 14px;
+  background: #fbfaff;
+  padding: 12px;
+  min-width: 0;
+}
+.import-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.import-group-head h3 {
+  margin: 0;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.import-group .email-import-list {
+  margin-top: 8px;
+  gap: 6px;
+}
+.email-import-date {
+  display: inline-block;
+  min-width: 48px;
+  color: #6f6787;
+  font-size: 13px;
+}
+.import-rename {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #6f6787;
+}
+.import-rename input {
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #d9d3ec;
+  border-radius: 8px;
+  padding: 7px 9px;
+  max-width: 360px;
+}
+.panel-header .tab-group {
+  flex-wrap: wrap;
+}
+.journal-panel .company-groups {
+  padding: 0 16px 16px;
+}
+.import-group .email-import-row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.import-group .email-import-row .actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+@media (max-width: 400px) {
+  .journal-panel .company-groups {
+    padding: 0 10px 12px;
+  }
+  .company-group {
+    padding: 12px;
+  }
+}

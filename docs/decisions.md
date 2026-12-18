@@ -2,6 +2,12 @@
 
 Every product, privacy, hosting and business decision, newest first. Dates are India time. Add an entry whenever a decision is made or changed, and say what it replaces. Code changes are listed in [CHANGELOG.md](../CHANGELOG.md); money ideas in [monetisation.md](monetisation.md).
 
+## 2026-12-18
+
+- **The tracker is organised by company, with a timeline scale** (PR 17). Prakhar found one company's entries cluttered: five HSBC confirmations piled into one entry. Each application confirmation is now its own application unless it names the same role. The default view groups applications by company (and, in a second view, by HR agency) and shows for each one the days from applying to the first reply, and whether that reply was automated or from a person. Replaces the flat table as the default; table and board remain.
+- **Email import notes who sent each email.** Loopback marks each imported email as sent by a system or by a person, and keeps the person's display name to fill the HR contact. Private to the user like the rest of the tracker; the privacy policy says so.
+- **Applications sent by the user's own email (CV attached) are not imported yet.** Gmail filters only act on incoming mail, so this needs its own flow. Open for discussion.
+
 ## 2026-12-17
 
 - **Forward-all mail is dropped, not stored** (PR 16). Prakhar turned on Gmail's "Forward a copy of incoming mail", which sends every email. The Worker already stored nothing from emails it could not read as job emails; the reader is now stricter, so common words ("unfortunately", "assignment", "offer", "next round") only count with job context or from a hiring system. Loopback keeps only a daily count of ignored emails per address; 15 or more in a day shows the user a warning to turn forward-all off. Setup warns to keep "Disable forwarding" selected. Already-stored items can't be purged from here without production database access, so users clear them with ✕ or the new "Clear all".

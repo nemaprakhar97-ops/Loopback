@@ -18,6 +18,13 @@ export interface ImportDraft {
   senderDomain: string;
   /** Shortened subject line, shown to the user while they review the import. */
   subject: string;
+  /**
+   * True when the email came from a hiring system or a no-reply address, false when a
+   * person seems to have written it. Missing on imports saved before this was added.
+   */
+  automated?: boolean;
+  /** The sender's display name when a person wrote the email. Kept private. */
+  person?: string;
 }
 
 export interface EmailInput {
@@ -42,6 +49,10 @@ export const SUBJECT_PHRASES = [
   "application submitted",
   "application sent",
   "successfully applied",
+  "application was sent",
+  "indeed application",
+  "you have applied",
+  "you applied",
   "interview",
   "offer letter",
   "assessment",
@@ -124,7 +135,7 @@ const PATTERNS: [ImportKind, RegExp][] = [
   ],
   [
     "applied",
-    /\b(thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted|sent)|we (have )?received your application|successfully applied|applied successfully|your application (for|to)|application confirmation)\b/i,
+    /\b(thank(s| you) for (applying|your application|your interest)|application (has been |was )?(received|submitted|sent)|we (have )?received your application|successfully applied|applied successfully|your application (for|to)|application confirmation|application was sent|indeed application|you (have )?applied (to|for)|items were sent to)\b/i,
   ],
 ];
 // Words that also appear in ordinary mail ("Unfortunately your order is late"). When one
@@ -217,6 +228,10 @@ function findCompany(subject: string, text: string, fromName: string, address: s
   const patterns = [
     /\b(?:applying|application|applied|interest)\s+(?:to|at|with)\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:for|has|is|was|and|we|-)\b|$)/,
     /\b(?:position|role|opening|opportunity)\s+(?:at|with)\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
+    // LinkedIn: "Your application was sent to HSBC". Indeed: "items were sent to HSBC".
+    /\b(?:application was|were) sent to\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:for|has|is|was|and|we|-)\b|$)/,
+    // Naukri and others: "applied to Senior Analyst at HSBC".
+    /\bapplied (?:to|for)\s+[^\n]{2,80}?\s+at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
     /\bcareers? at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
     /\bjoin(?:ing)?\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:as|has|is|was|and|we|-)\b|$)/,
   ];
@@ -248,6 +263,7 @@ function findRole(subject: string, text: string): string {
     /\b(?:for|to) the\s+([^\n.,;:!()]{2,80}?)\s+(?:position|role|opening|post|job)\b/i,
     /\b(?:application|applying|applied)\s+for\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|position|role)\b|[\n.,;:!()]|$)/i,
     /\b(?:position|role|job)\s*[:-]\s*([^\n.,;!()]{2,80})/i,
+    /\bindeed application\s*:\s*([^\n,;!()]{2,80})/i,
   ];
   for (const pattern of patterns)
     for (const source of sources) {
@@ -257,6 +273,28 @@ function findRole(subject: string, text: string): string {
         return role;
     }
   return "";
+}
+
+const MACHINE_LOCAL =
+  /^(no-?reply|do-?not-?reply|donotreply|notifications?|alerts?|careers?|jobs?|talent|recruit(ing|ment|er|ers)?|hr|hiring|apply|applications?|info|mailer|system|workday|support|team|hello)([._+-].*)?$/i;
+const MACHINE_NAME =
+  /\b(no[- ]?reply|careers?|recruit(ing|ment)?|talent|hiring|human resources|hr|jobs?|team|people|notifications?|workday|portal|system|applications?|india|global)\b/i;
+
+/**
+ * Was this written by a person or sent by a system? A person usually writes from their
+ * own address with their own name, such as "Priya Sharma <priya.sharma@bank.com>".
+ */
+export function senderType(raw: string): { automated: boolean; person: string } {
+  const { name, address } = parseAddress(raw);
+  const [local = "", domain = ""] = address.split("@");
+  const automated =
+    Boolean(portalFor(domain)) ||
+    MACHINE_LOCAL.test(local) ||
+    !name ||
+    MACHINE_NAME.test(name) ||
+    // A display name that is just the company ("HSBC") is not a person.
+    !/^[A-Za-z][A-Za-z.'-]+(\s+[A-Za-z][A-Za-z.'-]*){1,3}$/.test(name);
+  return { automated, person: automated ? "" : clean(name, 80) };
 }
 
 /** Reads one email and returns the facts, or null when it is not about the user's own application. */
@@ -286,6 +324,7 @@ export function classifyEmail(raw: EmailInput, now = new Date()): ImportDraft | 
     date: indiaDate(input.date, now),
     senderDomain: clean(domain, 120),
     subject: clean(subject, 200),
+    ...senderType(input.from),
   };
 }
 
@@ -345,7 +384,17 @@ export function matchProcess(records: Interview[], draft: ImportDraft): Intervie
   });
   const open = (record: Interview) =>
     !["Offer", "Rejected", "No reply", "Withdrawn"].includes(record.stage);
-  const role = draft.role.toLowerCase();
+  const role = draft.role.trim().toLowerCase();
+  if (draft.kind === "applied") {
+    // A confirmation is a separate application unless it is the same role, or the same
+    // day's confirmation for an application whose role is not known.
+    const unknown = (value: string) => !value.trim() || value === "Role not stated";
+    return same.find((record) =>
+      role
+        ? record.role.trim().toLowerCase() === role
+        : unknown(record.role) && record.appliedDate === draft.date,
+    );
+  }
   return same.sort(
     (a, b) =>
       Number(Boolean(role) && b.role.toLowerCase() === role) -
@@ -379,6 +428,7 @@ export function newProcessFromImport(draft: ImportDraft): Omit<Interview, "id"> 
 export function applyImport(process: Interview, draft: ImportDraft): Interview {
   const next: Interview = { ...process, events: [...(process.events || [])] };
   if (!next.source && draft.portal) next.source = draft.portal;
+  if (!next.coordinator && draft.person) next.coordinator = draft.person;
   if (draft.kind === "applied") {
     if (!next.appliedDate || draft.date < next.appliedDate) next.appliedDate = draft.date;
   } else {
@@ -405,6 +455,9 @@ export function applyImport(process: Interview, draft: ImportDraft): Interview {
       date: draft.date,
       title: KIND_LABEL[draft.kind],
       detail,
+      ...(draft.automated === undefined
+        ? {}
+        : { from: draft.automated ? ("automated" as const) : ("person" as const) }),
     });
   return next;
 }

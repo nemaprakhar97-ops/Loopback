@@ -4,6 +4,7 @@ import {
   GMAIL_FILTER,
   KIND_LABEL,
   SUBJECT_PHRASES,
+  companyKey,
   matchProcess,
   type Confirmation,
   type ImportDraft,
@@ -310,6 +311,7 @@ export default function EmailImport({
   const [showButton, setShowButton] = useState(false);
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState("");
+  const [renaming, setRenaming] = useState("");
   const [edits, setEdits] = useState<
     Record<string, { company: string; role: string; target: string }>
   >({});
@@ -336,7 +338,9 @@ export default function EmailImport({
   };
   const list = settings ? steps(progress.provider, settings) : [];
   const current = list.find((step) => !progress.done.includes(step.id));
-  const setupDone = Boolean(settings?.key) && !current;
+  // Job emails arriving means forwarding works, so the setup steps are done.
+  const arrived = Boolean(settings?.imports.length);
+  const setupDone = Boolean(settings?.key) && (!current || arrived);
   // While waiting for Gmail's confirmation, check every 5 seconds.
   const waiting = current?.id === "confirm" && !settings?.confirmation;
   useEffect(() => {
@@ -397,8 +401,13 @@ export default function EmailImport({
       setBusy("");
     }
   }
-  async function addAll() {
-    setBusy("all");
+  async function addAll(items: Pending[] = settings?.imports ?? [], label = "all") {
+    setBusy(label);
+    const corrections = Object.fromEntries(
+      items
+        .filter((item) => edits[item.id])
+        .map((item) => [item.id, { company: edits[item.id].company, role: edits[item.id].role }]),
+    );
     try {
       const result = await call<{
         added: number;
@@ -406,7 +415,11 @@ export default function EmailImport({
         updated: number;
         left: number;
         processes: Interview[];
-      }>("/api/imports", "POST", { action: "accept-all" });
+      }>("/api/imports", "POST", {
+        action: "accept-all",
+        ids: items.map((item) => item.id),
+        edits: corrections,
+      });
       onAccepted(result.processes, result.created);
       notify(
         `Added ${result.added}: ${result.created} new, ${result.updated} updated.` +
@@ -486,7 +499,31 @@ export default function EmailImport({
 
   const providerName = PROVIDERS.find(([id]) => id === progress.provider)?.[1];
   const pending = settings.imports;
-  const ready = pending.filter((item) => (edits[item.id]?.company ?? item.company).trim()).length;
+  const valueOf = (item: Pending) =>
+    edits[item.id] ?? { company: item.company, role: item.role, target: "" };
+  const ready = pending.filter((item) => valueOf(item).company.trim()).length;
+  // One block per company, newest activity first; emails without a company go last.
+  const groupMap = new Map<string, Pending[]>();
+  for (const item of pending) {
+    const key = companyKey(valueOf(item).company) || "unknown";
+    groupMap.set(key, [...(groupMap.get(key) ?? []), item]);
+  }
+  const groups = [...groupMap.entries()]
+    .map(([key, items]) => {
+      const sorted = [...items].sort((a, b) => a.date.localeCompare(b.date));
+      return {
+        key,
+        name: key === "unknown" ? "Company not found" : valueOf(sorted[0]).company.trim(),
+        items: sorted,
+        first: sorted[0]?.date ?? "",
+        last: sorted.at(-1)?.date ?? "",
+      };
+    })
+    .sort((a, b) =>
+      a.key === "unknown" || b.key === "unknown"
+        ? Number(a.key === "unknown") - Number(b.key === "unknown")
+        : b.last.localeCompare(a.last),
+    );
 
   return (
     <section className="email-import" aria-label="Email import">
@@ -585,16 +622,6 @@ export default function EmailImport({
             <button className="button ghost" onClick={() => setShowPast(!showPast)}>
               Import past emails
             </button>
-            {pending.length > 0 && (
-              <button className="button ghost" disabled={busy === "clear"} onClick={clearAll}>
-                Clear all
-              </button>
-            )}
-            {ready > 1 && (
-              <button className="button primary" disabled={busy === "all"} onClick={addAll}>
-                Add all {ready}
-              </button>
-            )}
           </div>
         </div>
       )}
@@ -604,93 +631,187 @@ export default function EmailImport({
       )}
 
       {pending.length > 0 && (
-        <ul className="email-import-list">
-          {pending.map((item) => {
-            const edit = edits[item.id] ?? { company: item.company, role: item.role, target: "" };
-            const guess = matchProcess(records, { ...item, company: edit.company });
-            const set = (change: Partial<typeof edit>) =>
-              setEdits((all) => ({ ...all, [item.id]: { ...edit, ...change } }));
-            const open = editing === item.id || !edit.company.trim();
+        <div className="import-review">
+          <div className="import-review-head">
+            <p>
+              <b>{pending.length} job emails</b> from {groups.length}{" "}
+              {groups.length === 1 ? "company" : "companies"}. Check the names, then add them. You
+              can still edit any entry later in your tracker.
+            </p>
+            <div className="actions">
+              {ready > 0 && (
+                <button
+                  className="button primary"
+                  disabled={busy === "all"}
+                  onClick={() => addAll()}
+                >
+                  {ready === pending.length ? `Add all ${ready}` : `Add ${ready} ready`}
+                </button>
+              )}
+              <button className="button ghost" disabled={busy === "clear"} onClick={clearAll}>
+                Clear all
+              </button>
+            </div>
+          </div>
+          {groups.map((group) => {
+            const groupReady = group.items.filter((item) => valueOf(item).company.trim());
             return (
-              <li key={item.id} className={"email-import-item kind-" + item.kind}>
-                <div className="email-import-row">
-                  <div className="email-import-summary">
-                    <span className="email-import-kind">{KIND_LABEL[item.kind]}</span>{" "}
-                    <b>{edit.company || "Company not found"}</b>
-                    {edit.role && <> · {edit.role}</>}
+              <section key={group.key} className="import-group" aria-label={group.name}>
+                <div className="import-group-head">
+                  <div>
+                    <h3>{group.name}</h3>
                     <span className="email-import-meta">
-                      {prettyDate(item.date)} ·{" "}
-                      {guess ? `updates ${guess.company}` : "new application"}
+                      {group.items.length} email{group.items.length === 1 ? "" : "s"}
+                      {group.first && <> · {prettyDate(group.first)}</>}
+                      {group.last && group.last !== group.first && (
+                        <> to {prettyDate(group.last)}</>
+                      )}
                     </span>
                   </div>
                   <div className="actions">
-                    <button
-                      className="button primary"
-                      disabled={busy === item.id || !edit.company.trim()}
-                      onClick={() => decide(item, "accept")}
-                    >
-                      Add
-                    </button>
-                    <button
-                      className="button ghost"
-                      onClick={() => setEditing(editing === item.id ? "" : item.id)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      className="button ghost"
-                      aria-label="Dismiss"
-                      title="Dismiss"
-                      disabled={busy === item.id}
-                      onClick={() => decide(item, "dismiss")}
-                    >
-                      ✕
-                    </button>
+                    {group.items.length > 1 && (
+                      <button
+                        className="button ghost"
+                        onClick={() => setRenaming(renaming === group.key ? "" : group.key)}
+                      >
+                        Rename
+                      </button>
+                    )}
+                    {groupReady.length > 0 && (
+                      <button
+                        className="button primary"
+                        disabled={busy === group.key}
+                        onClick={() => addAll(groupReady, group.key)}
+                      >
+                        {group.items.length === 1 ? "Add" : `Add ${groupReady.length}`}
+                      </button>
+                    )}
                   </div>
                 </div>
-                {open && (
-                  <div className="email-import-fields">
-                    <p className="email-import-subject">&quot;{item.subject}&quot;</p>
-                    <label>
-                      Company
-                      <input
-                        value={edit.company}
-                        maxLength={160}
-                        onChange={(e) => set({ company: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Role
-                      <input
-                        value={edit.role}
-                        maxLength={160}
-                        placeholder="Not stated"
-                        onChange={(e) => set({ role: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Add to
-                      <select value={edit.target} onChange={(e) => set({ target: e.target.value })}>
-                        <option value="">
-                          {guess ? `${guess.company} · ${guess.role}` : "New application"}
-                        </option>
-                        <option value="new">New application</option>
-                        {records
-                          .filter((r) => r.id !== guess?.id)
-                          .slice(0, 200)
-                          .map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.company} · {r.role}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  </div>
+                {renaming === group.key && (
+                  <label className="import-rename">
+                    Company name for all {group.items.length}
+                    <input
+                      defaultValue={group.name}
+                      maxLength={160}
+                      onChange={(e) =>
+                        setEdits((all) => {
+                          const next = { ...all };
+                          for (const item of group.items)
+                            next[item.id] = { ...valueOf(item), company: e.target.value };
+                          return next;
+                        })
+                      }
+                      onBlur={() => setRenaming("")}
+                    />
+                  </label>
                 )}
-              </li>
+                <ul className="email-import-list">
+                  {group.items.map((item) => {
+                    const edit = valueOf(item);
+                    const guess = matchProcess(records, { ...item, ...edit });
+                    const set = (change: Partial<typeof edit>) =>
+                      setEdits((all) => ({ ...all, [item.id]: { ...edit, ...change } }));
+                    const open = editing === item.id || !edit.company.trim();
+                    return (
+                      <li key={item.id} className={"email-import-item kind-" + item.kind}>
+                        <div className="email-import-row">
+                          <div className="email-import-summary">
+                            <span className="email-import-date">{prettyDate(item.date)}</span>{" "}
+                            <span className="email-import-kind">{KIND_LABEL[item.kind]}</span>
+                            {item.automated !== undefined && (
+                              <span className={"from-tag " + (item.automated ? "auto" : "person")}>
+                                {item.automated ? "Automated" : item.person || "Person"}
+                              </span>
+                            )}
+                            <span className="email-import-meta">
+                              {edit.role || "Role not stated"} ·{" "}
+                              {guess
+                                ? `updates ${guess.role}`
+                                : item.kind !== "applied" &&
+                                    group.items.some(
+                                      (other) =>
+                                        other.kind === "applied" && other.date <= item.date,
+                                    )
+                                  ? "goes with the application above"
+                                  : "new application"}
+                            </span>
+                          </div>
+                          <div className="actions">
+                            <button
+                              className="button ghost"
+                              onClick={() => setEditing(editing === item.id ? "" : item.id)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="button ghost"
+                              aria-label="Dismiss"
+                              title="Dismiss"
+                              disabled={busy === item.id}
+                              onClick={() => decide(item, "dismiss")}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </div>
+                        {open && (
+                          <div className="email-import-fields">
+                            <p className="email-import-subject">&quot;{item.subject}&quot;</p>
+                            <label>
+                              Company
+                              <input
+                                value={edit.company}
+                                maxLength={160}
+                                onChange={(e) => set({ company: e.target.value })}
+                              />
+                            </label>
+                            <label>
+                              Role
+                              <input
+                                value={edit.role}
+                                maxLength={160}
+                                placeholder="Not stated"
+                                onChange={(e) => set({ role: e.target.value })}
+                              />
+                            </label>
+                            <label>
+                              Add to
+                              <select
+                                value={edit.target}
+                                onChange={(e) => set({ target: e.target.value })}
+                              >
+                                <option value="">
+                                  {guess ? `${guess.company} · ${guess.role}` : "New application"}
+                                </option>
+                                <option value="new">New application</option>
+                                {records
+                                  .filter((r) => r.id !== guess?.id)
+                                  .slice(0, 200)
+                                  .map((r) => (
+                                    <option key={r.id} value={r.id}>
+                                      {r.company} · {r.role}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                            <button
+                              className="button primary"
+                              disabled={busy === item.id || !edit.company.trim()}
+                              onClick={() => decide(item, "accept")}
+                            >
+                              Add this one
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
             );
           })}
-        </ul>
+        </div>
       )}
 
       {settings.ready && setupDone && !showSetup && (

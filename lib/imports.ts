@@ -395,8 +395,28 @@ export async function acceptAll(request: Request): Promise<Response> {
     .prepare("SELECT id, payload FROM email_imports WHERE owner_id = ? LIMIT ?")
     .bind(owner, PENDING_LIMIT)
     .all<{ id: string; payload: string }>();
-  const drafts = pending.results
-    .map((r) => ({ id: r.id, draft: JSON.parse(r.payload) as ImportDraft }))
+  // Optional: only these imports (one company's group), and the user's corrections.
+  const only = Array.isArray(input.ids)
+    ? new Set(input.ids.slice(0, PENDING_LIMIT).map((id) => recordId(id)))
+    : null;
+  const edits =
+    input.edits && typeof input.edits === "object" && !Array.isArray(input.edits)
+      ? (input.edits as JsonObject)
+      : {};
+  const corrected = (id: string, draft: ImportDraft): ImportDraft => {
+    const edit = edits[id];
+    if (!edit || typeof edit !== "object" || Array.isArray(edit)) return draft;
+    const change = edit as JsonObject;
+    return {
+      ...draft,
+      company:
+        change.company === undefined ? draft.company : textField(change.company, "Company", 160),
+      role: change.role === undefined ? draft.role : textField(change.role, "Role", 160),
+    };
+  };
+  const chosen = pending.results.filter((r) => !only || only.has(r.id));
+  const drafts = chosen
+    .map((r) => ({ id: r.id, draft: corrected(r.id, JSON.parse(r.payload) as ImportDraft) }))
     .filter((item) => item.draft.company.trim())
     .sort((a, b) => a.draft.date.localeCompare(b.draft.date));
   const rows = await db
@@ -466,7 +486,7 @@ export async function acceptAll(request: Request): Promise<Response> {
     added: done.length,
     created: created.size,
     updated: [...changed].filter((id) => !created.has(id)).length,
-    left: pending.results.length - done.length,
+    left: chosen.length - done.length,
     processes: records.filter((r) => created.has(r.id) || changed.has(r.id)),
   });
 }
