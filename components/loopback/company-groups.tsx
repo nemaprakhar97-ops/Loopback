@@ -12,6 +12,9 @@ function shortTitle(title: string) {
       "Application received": "Applied",
       "Interview invitation": "Interview",
       "Assessment or assignment": "Assessment",
+      "Interview rescheduled": "Rescheduled",
+      "Application under review": "Under review",
+      "Recruiter reached out": "Recruiter contact",
       Rejection: "Rejected",
     }[title] ?? title
   );
@@ -27,7 +30,8 @@ function stepLabel(step: Step) {
       : short;
 }
 function tone(title: string) {
-  if (/reject|no reply/i.test(title)) return "bad";
+  if (/reject|no reply|withdr/i.test(title)) return "bad";
+  if (/hold|resched/i.test(title)) return "wait";
   if (/offer/i.test(title)) return "good";
   if (/applied|application/i.test(title)) return "start";
   return "mid";

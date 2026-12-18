@@ -4005,3 +4005,13 @@ textarea::placeholder {
   color: #1d6a41;
   font-weight: 600;
 }
+.tone-wait .scale-dot {
+  background: #c08a1e;
+}
+.kind-hold .email-import-kind,
+.kind-rescheduled .email-import-kind {
+  color: #8a5a00;
+}
+.kind-withdrawn .email-import-kind {
+  color: #6f6787;
+}
