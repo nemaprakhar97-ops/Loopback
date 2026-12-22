@@ -221,7 +221,15 @@ export async function listProcesses(request: Request): Promise<Response> {
     )
     .bind(owner)
     .all<StoredRow>();
-  return json({ processes: result.results.map(interview) });
+  // Includes reviews a moderator hid, so nobody is asked to review the same entry twice.
+  const shared = await database()
+    .prepare("SELECT process_id FROM reviews WHERE owner_id = ?")
+    .bind(owner)
+    .all<{ process_id: string }>();
+  return json({
+    processes: result.results.map(interview),
+    reviewed: shared.results.map((row) => row.process_id),
+  });
 }
 export async function createProcess(request: Request): Promise<Response> {
   const owner = await user(request);
@@ -676,6 +684,9 @@ const actions = [
   "signup_dismissed",
   "voice_filled",
   "voice_person_linked",
+  "nudge_shown",
+  "nudge_saved",
+  "nudge_dismissed",
 ];
 async function fingerprint(value: string) {
   const bytes = await crypto.subtle.digest(

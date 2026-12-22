@@ -68,9 +68,19 @@ import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
 import VoiceNote, { VoiceFilled } from "@/components/loopback/voice-note";
 import { applyDetails, likelyEntries, type VoiceDetails } from "@/lib/voice";
+import InterviewNudge from "@/components/loopback/interview-nudge";
+import { askLater, interviewsToReview, type NudgeMemory } from "@/lib/nudge";
 import Founder from "@/components/loopback/founder";
 function track(detail: string) {
   window.dispatchEvent(new CustomEvent("loopback-action", { detail }));
+}
+const NUDGE_KEY = "loopback.nudge.v1";
+function nudgeMemory(): NudgeMemory {
+  try {
+    return (JSON.parse(localStorage.getItem(NUDGE_KEY) || "{}") as NudgeMemory) || {};
+  } catch {
+    return {};
+  }
 }
 type View = "founder" | "home" | "analytics" | "journal" | "community" | "about" | "moderation";
 type Draft = {
@@ -268,6 +278,11 @@ export default function Home() {
   }
   const [processes, setProcesses] = useState<Interview[]>([]);
   const [reviews, setReviews] = useState<ExperienceReview[]>([]);
+  // Entries already reviewed, straight from the server: the community feed can leave some out.
+  const [reviewedIds, setReviewedIds] = useState<string[]>([]);
+  // Interviews the "how did it go?" pop-up still has to ask about on this visit.
+  const [nudges, setNudges] = useState<{ ids: string[]; at: number } | null>(null);
+  const nudged = useRef(false);
   const [examples, setExamples] = useState<Interview[]>([]);
   const [exampleReviews, setExampleReviews] = useState<ExperienceReview[]>([]);
   const [mode, setMode] = useState<"demo" | "real">("demo");
@@ -400,8 +415,11 @@ export default function Home() {
         setSession(who);
         if (who.signedIn)
           try {
-            const data = await api<{ processes: Interview[] }>("/api/processes");
+            const data = await api<{ processes: Interview[]; reviewed: string[] }>(
+              "/api/processes",
+            );
             if (!live) return;
+            setReviewedIds(data.reviewed);
             setProcesses(data.processes);
             if (data.processes.length) setMode("real");
           } catch (e) {
@@ -420,6 +438,35 @@ export default function Home() {
       window.removeEventListener("hashchange", route);
     };
   }, []);
+  // Every time the tracker opens, ask about interviews that have no review yet.
+  // Signed-out visitors get the sign-up pop-up instead, so the two never meet.
+  useEffect(() => {
+    if (view !== "journal") {
+      nudged.current = false;
+      setNudges(null);
+      return;
+    }
+    if (loading || nudged.current) return;
+    nudged.current = true;
+    // "Share an interview" opens the tracker with its own dialog.
+    if (!session.signedIn || mode !== "real" || chooseReview) return;
+    const ids = interviewsToReview(processes, reviewedIds, nudgeMemory(), dateAt()).map(
+      (p) => p.id,
+    );
+    if (!ids.length) return;
+    setNudges({ ids, at: 0 });
+    track("nudge_shown");
+  }, [view, loading]);
+  function nextNudge() {
+    setNudges((n) => (n && n.at + 1 < n.ids.length ? { ...n, at: n.at + 1 } : null));
+  }
+  function silenceNudge(id: string, until: string) {
+    try {
+      localStorage.setItem(NUDGE_KEY, JSON.stringify({ ...nudgeMemory(), [id]: until }));
+    } catch {}
+    track("nudge_dismissed");
+    nextNudge();
+  }
   function persistExamples(next: Interview[]) {
     setExamples(next);
     try {
@@ -497,6 +544,7 @@ export default function Home() {
     .sort((a, b) => a.nextUpdate.localeCompare(b.nextUpdate))
     .slice(0, 4);
   const selected = records.find((p) => p.id === selectedId);
+  const nudge = nudges && processes.find((p) => p.id === nudges.ids[nudges.at]);
   const profileReviews = profile?.items || [];
   /** Opens the form filled from a voice note, on an existing entry or a new one. */
   function fillFrom(
@@ -659,7 +707,7 @@ export default function Home() {
       setBusy(false);
     }
   }
-  function startReview(process: Interview, existing?: ExperienceReview) {
+  function startReview(process: Interview, existing?: ExperienceReview, story = "") {
     const found = existing || allReviews.find((r) => r.processId === process.id && r.mine);
     includeRounds(false);
     setReviewing({ process, existing: found });
@@ -707,7 +755,7 @@ export default function Home() {
                           ? "Disputed"
                           : "None",
             title: "",
-            comment: "",
+            comment: story,
             period: (process.lastContact || process.appliedDate || dateAt()).slice(0, 7),
           },
     );
@@ -762,6 +810,7 @@ export default function Home() {
           },
         );
         if (!reviewing.existing) track("recruiter_shared");
+        setReviewedIds((prev) => [...prev, p.id]);
         await reloadFeed();
         notify("Review shared. Thank you for helping other candidates.");
       }
@@ -795,7 +844,9 @@ export default function Home() {
         if (deleteTarget.demo)
           persistExampleReviews(exampleReviews.filter((r) => r.id !== deleteTarget.id));
         else {
+          const entry = reviews.find((r) => r.id === deleteTarget.id)?.processId;
           await api(`/api/reviews/${deleteTarget.id}`, { method: "DELETE" });
+          setReviewedIds((prev) => prev.filter((id) => id !== entry));
           await reloadFeed();
         }
         notify("Review removed.");
@@ -1516,6 +1567,43 @@ export default function Home() {
               {signin}
             </>
           )}
+        </Modal>
+      )}
+      {nudge && nudges && (
+        <Modal
+          key={"nudge-" + nudge.id}
+          title={"How was your interview with " + nudge.company + "?"}
+          subtitle={
+            nudge.role +
+            (nudges.ids.length > 1 ? ` · ${nudges.at + 1} of ${nudges.ids.length} to review` : "")
+          }
+          onClose={() => setNudges(null)}
+        >
+          <InterviewNudge
+            process={nudge}
+            last={nudges.at + 1 === nudges.ids.length}
+            save={async (changes) => {
+              const { process } = await api<{ process: Interview }>(`/api/processes/${nudge.id}`, {
+                method: "PATCH",
+                body: JSON.stringify(changes),
+              });
+              setProcesses((prev) => prev.map((p) => (p.id === process.id ? process : p)));
+              track("nudge_saved");
+              notify("Saved to your private tracker.");
+              return process;
+            }}
+            onReview={(process, story) => {
+              setNudges(null);
+              startReview(process, undefined, story);
+            }}
+            onNext={nextNudge}
+            onVoice={() => {
+              setNudges(null);
+              setSpeaking(nudge.id);
+            }}
+            onLater={() => silenceNudge(nudge.id, askLater(dateAt()))}
+            onNever={() => silenceNudge(nudge.id, "never")}
+          />
         </Modal>
       )}
       {selected && (

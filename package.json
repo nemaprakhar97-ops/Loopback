@@ -10,7 +10,7 @@
     "build": "vinext build",
     "preview": "node -e \"require('fs').existsSync('.dev.vars')&&require('fs').copyFileSync('.dev.vars','dist/server/.dev.vars')\" && wrangler dev --config dist/server/wrangler.json --local --persist-to .wrangler/state",
     "db:migrate:local": "wrangler d1 migrations apply loopback --local --persist-to .wrangler/state",
-    "test": "node --test lib/backend/validation.test.mjs lib/recruiters.test.mjs lib/email-import.test.mjs lib/gmail-script.test.mjs lib/groups.test.mjs lib/email-samples.test.mjs lib/canonical.test.mjs lib/voice.test.mjs && node scripts/check-backend.mjs",
+    "test": "node --test lib/backend/validation.test.mjs lib/recruiters.test.mjs lib/email-import.test.mjs lib/gmail-script.test.mjs lib/groups.test.mjs lib/email-samples.test.mjs lib/canonical.test.mjs lib/voice.test.mjs lib/nudge.test.mjs && node scripts/check-backend.mjs",
     "test:load": "node scripts/check-backend.mjs --load",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
