@@ -1176,6 +1176,32 @@ checks += 7;
     const calm = await importCall("listImports", request("/api/imports", "GET", undefined, "a"));
     assert.equal(calm.forwardAll, false);
     checks += 20;
+    // Automatic forwarding: only filter or rule headers count, and only the owner sees it.
+    const headers = (pairs) => ({ get: (name) => pairs[name] ?? null });
+    assert.equal(
+      imports.isAutoForwarded(headers({ "x-forwarded-to": "lb-x@loopbackjobs.com" })),
+      true,
+    );
+    assert.equal(imports.isAutoForwarded(headers({ "resent-from": "me@example.test" })), true);
+    assert.equal(imports.isAutoForwarded(headers({ subject: "Fwd: Interview" })), false);
+    assert.equal(calm.autoForwardAt, "");
+    await imports.markAutoForward(mine.key);
+    await imports.markAutoForward("not-a-token");
+    const auto = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+    assert.ok(auto.autoForwardAt);
+    const stillCalm = await importCall(
+      "listImports",
+      request("/api/imports", "GET", undefined, "a"),
+    );
+    assert.equal(stillCalm.autoForwardAt, "");
+    const anon = await importCall(
+      "listImports",
+      request("/api/imports", "GET", undefined, null),
+      undefined,
+      401,
+    );
+    assert.equal(anon.autoForwardAt, undefined);
+    checks += 8;
     await imports.ingest(
       contributor.key,
       {

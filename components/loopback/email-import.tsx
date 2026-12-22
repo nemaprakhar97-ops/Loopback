@@ -29,6 +29,7 @@ interface Settings {
   key: string;
   confirmation: Confirmation | null;
   forwardAll?: boolean;
+  autoForwardAt?: string;
   imports: Pending[];
 }
 type Provider = "gmail" | "outlook" | "icloud" | "other";
@@ -190,6 +191,17 @@ function steps(
               Keep <b>Disable forwarding</b> selected. Never choose{" "}
               <b>Forward a copy of incoming mail</b>: that sends all your email.
             </p>
+            <p className="hint">
+              <b>
+                No Add a forwarding address button, only a box after Forward a copy of incoming
+                mail?
+              </b>{" "}
+              Then your address is probably added already. Don&apos;t pick anything on that page:{" "}
+              <button className="subtle-link" onClick={() => reopen("filter")}>
+                go to part 3
+              </button>{" "}
+              and look for your address under <b>Forward it to</b>.
+            </p>
             <ForwardingSettings />
             <AddressPopup address={s.address} />
             <p className="hint">
@@ -280,6 +292,14 @@ function steps(
                 Go back to the confirm step
               </button>
             </p>
+            {s.autoForwardAt ? (
+              <p className="import-ok">✓ It works: a job email has already arrived through it.</p>
+            ) : (
+              <p className="hint">
+                Loopback shows &quot;✓ It works&quot; here when the first job email arrives through
+                the filter.
+              </p>
+            )}
             <SearchBar />
             <CreateFilter address={s.address} />
           </>
@@ -468,8 +488,7 @@ export default function EmailImport({
   // Any step can be opened by clicking its title; otherwise the next one is open.
   const current = list.find((step) => step.id === openStep) || next;
   const automaticLeft =
-    progress.provider === "gmail" &&
-    list.some((step) => step.id === "filter" && !progress.done.includes("filter"));
+    progress.provider === "gmail" && !settings?.autoForwardAt && !progress.done.includes("filter");
   // Job emails arriving means forwarding works, so the setup steps are done.
   const arrived = Boolean(settings?.imports.length);
   const setupDone = Boolean(settings?.key) && (!next || arrived);
@@ -760,6 +779,17 @@ export default function EmailImport({
                 ? "Check them, then add them to your applications."
                 : "New job emails will appear here."}
             </p>
+            {settings.autoForwardAt ? (
+              <p className="import-ok">
+                ✓ Automatic forwarding works. New job emails arrive by themselves.
+              </p>
+            ) : (
+              progress.provider === "gmail" && (
+                <p className="hint">
+                  Not automatic yet: new job emails arrive only when you forward them.
+                </p>
+              )
+            )}
           </div>
           <div className="actions">
             {automaticLeft && (

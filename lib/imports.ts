@@ -52,6 +52,7 @@ interface AddressRow {
   day: string;
   day_count: number;
   ignored_count: number;
+  auto_forward_at: string | null;
 }
 interface ImportRow {
   id: string;
@@ -102,6 +103,8 @@ export async function listImports(request: Request): Promise<Response> {
       row.day === new Date().toISOString().slice(0, 10) &&
       row.ignored_count >= FORWARD_ALL_SIGNAL,
     ),
+    // Set when an email arrived through a filter or rule, not forwarded by hand.
+    autoForwardAt: row?.auto_forward_at || "",
     confirmation: row?.confirmation ? (JSON.parse(row.confirmation) as Confirmation) : null,
     // Oldest email first, so an application is added before its rejection updates it.
     imports: rows.results
@@ -178,6 +181,26 @@ export async function addressExists(token: string): Promise<boolean> {
   return Boolean(
     await database().prepare("SELECT 1 FROM import_addresses WHERE token = ?").bind(token).first(),
   );
+}
+
+/**
+ * Headers that mail services add when a filter or rule forwards an email by itself
+ * (Gmail: X-Forwarded-To / X-Forwarded-For; Outlook redirect and others: Resent-*).
+ * A hand-forwarded email has none of them.
+ */
+export function isAutoForwarded(headers: { get(name: string): string | null }): boolean {
+  return ["x-forwarded-to", "x-forwarded-for", "resent-from", "resent-to"].some((name) =>
+    Boolean(headers.get(name)),
+  );
+}
+
+/** Note the time an automatically forwarded email arrived. Nothing else is kept. */
+export async function markAutoForward(token: string): Promise<void> {
+  if (!/^lb-[a-z0-9]{8,40}$/.test(token)) return;
+  await database()
+    .prepare("UPDATE import_addresses SET auto_forward_at = ? WHERE token = ?")
+    .bind(new Date().toISOString(), token)
+    .run();
 }
 
 export type IngestResult =

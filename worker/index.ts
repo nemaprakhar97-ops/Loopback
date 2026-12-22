@@ -1,5 +1,5 @@
 import app from "vinext/server/fetch-handler";
-import { addressExists, ingest } from "../lib/imports";
+import { addressExists, ingest, isAutoForwarded, markAutoForward } from "../lib/imports";
 import { readEmail } from "../lib/mail-parse";
 import { canonicalRedirect } from "../lib/canonical";
 
@@ -33,7 +33,10 @@ export default {
       message.headers.get("date") || "",
     );
     if (!attached.length) {
-      await ingest(token, email, "forward");
+      const result = await ingest(token, email, "forward");
+      // A filter or rule forwarded it: show the user that automatic forwarding works.
+      if (result !== "confirmation" && result !== "unknown" && isAutoForwarded(message.headers))
+        await markAutoForward(token);
       return;
     }
     for (const original of attached) await ingest(token, original, "forward");
