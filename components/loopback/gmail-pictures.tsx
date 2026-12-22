@@ -102,3 +102,24 @@ export function CreateFilter({ address }: { address: string }) {
     </Frame>
   );
 }
+
+/** Gmail's list toolbar: the select-all box, the three dots and Forward as attachment. */
+export function SelectAll() {
+  return (
+    <Frame caption="Tick the box at the top left, then ⋮ → Forward as attachment">
+      <div className="gpic-actions gpic-toolbar">
+        <span className="gpic-check gpic-click">☑ ▾</span>
+        <span>🗄</span>
+        <span>🗑</span>
+        <span>✉</span>
+        <span className="gpic-icon gpic-click">⋮</span>
+      </div>
+      <div className="gpic-menu">
+        <span>Mark as unread</span>
+        <span>Add star</span>
+        <span className="gpic-click">Forward as attachment</span>
+        <span>Mute</span>
+      </div>
+    </Frame>
+  );
+}

@@ -27,6 +27,10 @@ Free-plan limit to watch: a Worker on the free plan gets about 10 ms of CPU per 
 
 Gmail's forwarding page also offers "Forward a copy of incoming mail", which sends every email. The setup tells users to keep **Disable forwarding** selected, with drawings of each Gmail screen (`components/loopback/gmail-pictures.tsx`). If someone forwards everything anyway, the Worker reads each email, keeps nothing from those that are not clearly about a job, and adds one to `import_addresses.ignored_count` for the day (migration 0016). From 15 ignored emails in a day the app shows a warning with the steps to switch it off. Weak words such as "unfortunately", "assignment" or "case study" only count when the email also mentions an application, role or candidate, or comes from a hiring system.
 
+## Setup order (PR 21)
+
+Gmail setup starts with step 1, "Send your job emails to Loopback": open the job-email search, select all, ⋮ → Forward as attachment, paste the address, Send. Gmail asks for no verification for a manual forward, so this works whatever the Forwarding page looks like. The app checks every 5 seconds and shows the emails when they arrive. Automatic forwarding (add address, confirm, filter) follows as optional parts 1 to 3; any step can be opened by its title, and "Skip automatic setup" marks them done.
+
 ## Send to Loopback buttons
 
 For one-off emails, and for providers that cannot forward automatically. Both send the open email to `POST /api/inbound` with the user's private key (shown in **Email import → Setup and address**). The result is the same as a forwarded email: it waits in the review list.

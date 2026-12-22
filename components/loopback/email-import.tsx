@@ -11,6 +11,7 @@ import {
 } from "@/lib/email-import";
 import { prettyDate } from "./data";
 import {
+  SelectAll,
   AddressPopup,
   CreateFilter,
   ForwardingSettings,
@@ -104,13 +105,64 @@ interface Step {
   doneLabel: string;
 }
 
-function steps(provider: Provider, s: Settings, reopen: (id: string) => void): Step[] {
+function steps(
+  provider: Provider,
+  s: Settings,
+  reopen: (id: string) => void,
+  skip: () => void = () => {},
+): Step[] {
   const copy = <Copy text={s.address} label="Copy my Loopback address" />;
   if (provider === "gmail")
     return [
       {
+        id: "now",
+        title: "Send your job emails to Loopback (1 minute)",
+        body: (
+          <>
+            <p className="hint">
+              No Gmail settings needed. You forward your job emails to your private Loopback
+              address, like forwarding to a friend.
+            </p>
+            <ol className="import-clicks">
+              <li>
+                <Copy text={s.address} label="Copy my Loopback address" primary />
+              </li>
+              <li>
+                <Open href={gmailSearch(PAST_QUERY)}>Open my job emails in Gmail</Open>
+                <span className="hint"> Gmail opens with your job emails from the last year.</span>
+              </li>
+              <li>
+                Tick the <b>small square box</b> at the top left, above the emails. This selects
+                them all.
+              </li>
+              <li>
+                Click the <b>⋮ three dots</b> in the same row, then <b>Forward as attachment</b>.
+              </li>
+              <li>
+                Paste your address in <b>To</b> (Ctrl+V, or long-press → Paste) and click{" "}
+                <b>Send</b>. More than 50 emails? Click <b>›</b> at the top right for the next page
+                and repeat.
+              </li>
+            </ol>
+            <SelectAll />
+            {s.imports.length ? (
+              <p className="import-ok">
+                ✓ {s.imports.length} job email{s.imports.length === 1 ? "" : "s"} arrived. They are
+                below for you to check.
+              </p>
+            ) : (
+              <p className="hint waiting">
+                <span className="spinner" aria-hidden /> Waiting for your emails. They show up here
+                within a minute of sending.
+              </p>
+            )}
+          </>
+        ),
+        doneLabel: "Next: make it automatic",
+      },
+      {
         id: "add",
-        title: "Add your Loopback address to Gmail",
+        title: "Automatic, part 1: add your address in Gmail",
         body: (
           <>
             <ol className="import-clicks">
@@ -140,13 +192,21 @@ function steps(provider: Provider, s: Settings, reopen: (id: string) => void): S
             </p>
             <ForwardingSettings />
             <AddressPopup address={s.address} />
+            <p className="hint">
+              <b>Gmail looks different, or there is no Add a forwarding address button?</b> You
+              don&apos;t need this part to use Loopback. Your emails from step 1 are already in.
+              Skip it and forward new job emails the same way (Forward as attachment) once a week.{" "}
+              <button className="subtle-link" onClick={() => skip()}>
+                Skip automatic setup
+              </button>
+            </p>
           </>
         ),
         doneLabel: "I've done this",
       },
       {
         id: "confirm",
-        title: "Confirm it",
+        title: "Automatic, part 2: confirm it",
         body: s.confirmation ? (
           <>
             <ol className="import-clicks">
@@ -193,7 +253,7 @@ function steps(provider: Provider, s: Settings, reopen: (id: string) => void): S
       },
       {
         id: "filter",
-        title: "Forward only job emails",
+        title: "Automatic, part 3: forward only new job emails",
         body: (
           <>
             <ol className="import-clicks">
@@ -358,6 +418,7 @@ export default function EmailImport({
     done: [],
   });
   const [showSetup, setShowSetup] = useState(false);
+  const [openStep, setOpenStep] = useState("");
   const [showPast, setShowPast] = useState(false);
   const [showButton, setShowButton] = useState(false);
   const [busy, setBusy] = useState("");
@@ -393,14 +454,30 @@ export default function EmailImport({
     const from = all.findIndex((step) => step.id === id);
     const later = new Set(all.slice(from).map((step) => step.id));
     save({ ...progress, done: progress.done.filter((done) => !later.has(done)) });
+    setOpenStep(id);
   };
-  const list = settings ? steps(progress.provider, settings, reopen) : [];
-  const current = list.find((step) => !progress.done.includes(step.id));
+  // Skip the optional automatic forwarding: every step counts as done.
+  const skip = () => {
+    const all = settings ? steps(progress.provider, settings, reopen) : [];
+    save({ ...progress, done: all.map((step) => step.id) });
+    setOpenStep("");
+    setShowSetup(false);
+  };
+  const list = settings ? steps(progress.provider, settings, reopen, skip) : [];
+  const next = list.find((step) => !progress.done.includes(step.id));
+  // Any step can be opened by clicking its title; otherwise the next one is open.
+  const current = list.find((step) => step.id === openStep) || next;
+  const automaticLeft =
+    progress.provider === "gmail" &&
+    list.some((step) => step.id === "filter" && !progress.done.includes("filter"));
   // Job emails arriving means forwarding works, so the setup steps are done.
   const arrived = Boolean(settings?.imports.length);
-  const setupDone = Boolean(settings?.key) && (!current || arrived);
+  const setupDone = Boolean(settings?.key) && (!next || arrived);
   // While waiting for Gmail's confirmation, check every 5 seconds.
-  const waiting = current?.id === "confirm" && !settings?.confirmation;
+  // On the first Gmail step, check every 5 seconds until the forwarded emails arrive.
+  const waiting =
+    (current?.id === "confirm" && !settings?.confirmation) ||
+    (current?.id === "now" && !settings?.imports.length);
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(load, 5000);
@@ -608,8 +685,11 @@ export default function EmailImport({
             <div>
               <h2>Connect your {providerName}</h2>
               <p>
-                {list.length === 1 ? "One step" : `${list.length} steps`}, about 3 minutes. Do them
-                on a computer.
+                {progress.provider === "gmail"
+                  ? "Step 1 brings in your job emails in a minute. Parts 1 to 3 make it automatic and are optional. Use a computer."
+                  : list.length === 1
+                    ? "One step, about 2 minutes."
+                    : `${list.length} steps, about 3 minutes.`}
               </p>
             </div>
             {setupDone && (
@@ -624,10 +704,14 @@ export default function EmailImport({
               const active = step === current;
               return (
                 <li key={step.id} className={done ? "done" : active ? "active" : "later"}>
-                  <div className="import-wizard-title">
+                  <button
+                    className="import-wizard-title"
+                    aria-expanded={active}
+                    onClick={() => setOpenStep(active ? "" : step.id)}
+                  >
                     <span className="import-wizard-num">{done ? "✓" : index + 1}</span>
                     {step.title}
-                  </div>
+                  </button>
                   {active && (
                     <div className="import-wizard-body">
                       {step.body}
@@ -636,6 +720,7 @@ export default function EmailImport({
                           className="button ghost"
                           onClick={() => {
                             save({ ...progress, done: [...progress.done, step.id] });
+                            setOpenStep("");
                             // The last step opens the past-emails help right away.
                             if (index === list.length - 1) setShowPast(true);
                           }}
@@ -677,6 +762,20 @@ export default function EmailImport({
             </p>
           </div>
           <div className="actions">
+            {automaticLeft && (
+              <button
+                className="button ghost"
+                onClick={() => {
+                  setOpenStep(
+                    list.find((step) => step.id !== "now" && !progress.done.includes(step.id))
+                      ?.id || "add",
+                  );
+                  setShowSetup(true);
+                }}
+              >
+                Make it automatic
+              </button>
+            )}
             <button className="button ghost" onClick={() => setShowPast(!showPast)}>
               Import past emails
             </button>
