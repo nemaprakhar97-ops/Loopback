@@ -1,6 +1,7 @@
 import app from "vinext/server/fetch-handler";
 import { addressExists, ingest, isAutoForwarded, markAutoForward } from "../lib/imports";
 import { readEmail } from "../lib/mail-parse";
+import { SCRIPT_MARK } from "../lib/gmail-script";
 import { canonicalRedirect } from "../lib/canonical";
 
 /** Largest email Loopback will read: Gmail sends bigger batches as Drive links anyway. */
@@ -35,7 +36,11 @@ export default {
     if (!attached.length) {
       const result = await ingest(token, email, "forward");
       // A filter or rule forwarded it: show the user that automatic forwarding works.
-      if (result !== "confirmation" && result !== "unknown" && isAutoForwarded(message.headers))
+      if (
+        result !== "confirmation" &&
+        result !== "unknown" &&
+        (isAutoForwarded(message.headers) || email.text.trimStart().startsWith(SCRIPT_MARK))
+      )
         await markAutoForward(token);
       return;
     }
