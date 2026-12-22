@@ -200,7 +200,8 @@ function steps(
               <button className="subtle-link" onClick={() => reopen("filter")}>
                 go to part 3
               </button>{" "}
-              and look for your address under <b>Forward it to</b>.
+              and look for your address under <b>Forward it to</b>. The same if Gmail says{" "}
+              <b>You already have the forwarding address</b>: click <b>Cancel</b> and go to part 3.
             </p>
             <ForwardingSettings />
             <AddressPopup address={s.address} />
