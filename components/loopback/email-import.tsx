@@ -11,14 +11,7 @@ import {
 } from "@/lib/email-import";
 import { prettyDate } from "./data";
 import { gmailScript } from "@/lib/gmail-script";
-import {
-  SelectAll,
-  AddressPopup,
-  CreateFilter,
-  ForwardingSettings,
-  SearchBar,
-  VerifyBox,
-} from "./gmail-pictures";
+import { SelectAll } from "./gmail-pictures";
 
 /** Gmail → Settings → Forwarding and POP/IMAP, where forwarding addresses are added. */
 const GMAIL_FORWARDING = "https://mail.google.com/mail/u/0/#settings/fwdandpop";
@@ -118,7 +111,7 @@ function steps(
     return [
       {
         id: "now",
-        title: "Send your job emails to Loopback (1 minute)",
+        title: "Past job emails: send them once (1 minute)",
         body: (
           <>
             <p className="hint">
@@ -160,167 +153,17 @@ function steps(
             )}
           </>
         ),
-        doneLabel: "Next: make it automatic",
-      },
-      {
-        id: "add",
-        title: "Automatic, part 1: add your address in Gmail",
-        body: (
-          <>
-            <ol className="import-clicks">
-              <li>
-                <Copy text={s.address} label="Copy my Loopback address" primary />
-              </li>
-              <li>
-                <Open href={GMAIL_FORWARDING}>Open Gmail forwarding settings</Open>
-                <span className="hint">
-                  {" "}
-                  Or in Gmail: ⚙ Settings → <b>See all settings</b> → <b>Forwarding and POP/IMAP</b>{" "}
-                  tab. If you use more than one Google account, check it is the right one (top-right
-                  picture).
-                </span>
-              </li>
-              <li>
-                In the <b>Forwarding</b> row, click <b>Add a forwarding address</b>.
-              </li>
-              <li>
-                Paste your address (Ctrl+V, or long-press → Paste) and click <b>Next</b>, then{" "}
-                <b>Proceed</b>, then <b>OK</b>.
-              </li>
-            </ol>
-            <p className="import-warning">
-              Keep <b>Disable forwarding</b> selected. Never choose{" "}
-              <b>Forward a copy of incoming mail</b>: that sends all your email.
-            </p>
-            <p className="hint">
-              <b>
-                No Add a forwarding address button, or Gmail says You already have the forwarding
-                address?
-              </b>{" "}
-              Gmail&apos;s forwarding screens are stuck for some accounts. Skip parts 1 to 3 and{" "}
-              <button className="subtle-link" onClick={() => reopen("script")}>
-                use the Loopback script (part 4)
-              </button>
-              : it needs no forwarding settings.
-            </p>
-            <ForwardingSettings />
-            <AddressPopup address={s.address} />
-            <p className="hint">
-              <b>Gmail looks different, or there is no Add a forwarding address button?</b> You
-              don&apos;t need this part to use Loopback. Your emails from step 1 are already in.
-              Skip it and forward new job emails the same way (Forward as attachment) once a week.{" "}
-              <button className="subtle-link" onClick={() => skip()}>
-                Skip automatic setup
-              </button>
-            </p>
-          </>
-        ),
-        doneLabel: "I've done this",
-      },
-      {
-        id: "confirm",
-        title: "Automatic, part 2: confirm it",
-        body: s.confirmation ? (
-          <>
-            <ol className="import-clicks">
-              {s.confirmation.code && (
-                <li>
-                  <Copy
-                    text={s.confirmation.code}
-                    label={`Copy code ${s.confirmation.code}`}
-                    primary
-                  />
-                </li>
-              )}
-              <li>
-                Go back to the Gmail forwarding page. A <b>Verify</b> box now shows under
-                Forwarding; if it doesn&apos;t, reload the page.{" "}
-                <Open href={GMAIL_FORWARDING}>Open it again</Open>
-              </li>
-              <li>
-                Paste the code in the box next to <b>Verify</b>, then click <b>Verify</b>.
-              </li>
-            </ol>
-            <VerifyBox address={s.address} code={s.confirmation.code} />
-            {s.confirmation.link && (
-              <p className="hint">
-                Or{" "}
-                <a href={s.confirmation.link} target="_blank" rel="noreferrer noopener">
-                  confirm with Google&apos;s link
-                </a>{" "}
-                and click <b>Confirm</b> on the page that opens.
-              </p>
-            )}
-            <p className="import-warning">
-              After verifying, Gmail shows forwarding options again. Leave <b>Disable forwarding</b>{" "}
-              selected: the filter in the next step does the forwarding.
-            </p>
-          </>
-        ) : (
-          <p className="hint waiting">
-            <span className="spinner" aria-hidden /> Gmail sends Loopback a confirmation code. It
-            appears here within a minute, with where to paste it.
-          </p>
-        ),
-        doneLabel: s.confirmation ? "I've confirmed" : "Already confirmed",
-      },
-      {
-        id: "filter",
-        title: "Automatic, part 3: forward only new job emails",
-        body: (
-          <>
-            <ol className="import-clicks">
-              <li>
-                <Open href={gmailSearch(GMAIL_FILTER)}>Open the job-email search in Gmail</Open>
-              </li>
-              <li>
-                At the right end of the search box, click the <b>Show search options</b> icon.
-              </li>
-              <li>
-                At the bottom of the panel, click <b>Create filter</b>.
-              </li>
-              <li>
-                Tick <b>Forward it to</b> and choose your <b>lb-…@loopbackjobs.com</b> address.
-              </li>
-              <li>
-                Click <b>Create filter</b>.
-              </li>
-            </ol>
-            <p className="import-warning">
-              Is <b>Forward it</b> greyed out, with only <b>Add forwarding address</b>? Gmail
-              hasn&apos;t confirmed your Loopback address.{" "}
-              <button className="subtle-link" onClick={() => reopen("confirm")}>
-                Try the confirm step
-              </button>{" "}
-              or{" "}
-              <button className="subtle-link" onClick={() => reopen("script")}>
-                use the Loopback script (part 4)
-              </button>
-              .
-            </p>
-            {s.autoForwardAt ? (
-              <p className="import-ok">✓ It works: a job email has already arrived through it.</p>
-            ) : (
-              <p className="hint">
-                Loopback shows &quot;✓ It works&quot; here when the first job email arrives through
-                the filter.
-              </p>
-            )}
-            <SearchBar />
-            <CreateFilter address={s.address} />
-          </>
-        ),
-        doneLabel: "I've created the filter",
+        doneLabel: "Next: new emails",
       },
       {
         id: "script",
-        title: "Part 4, if Gmail won't forward: the Loopback script",
+        title: "New job emails: automatic, every 15 minutes",
         body: (
           <>
             <p className="hint">
-              Only if parts 1 to 3 didn&apos;t work. A small script in your own Google account
-              checks for new job emails every 15 minutes and sends them to Loopback. Loopback never
-              gets access to your mailbox. About 3 minutes, on a computer.
+              A small script in your own Google account checks for new job emails every 15 minutes
+              and sends them to Loopback. It runs only in your account: Loopback never gets access
+              to your mailbox. About 3 minutes, on a computer.
             </p>
             <ol className="import-clicks">
               <li>
@@ -535,19 +378,16 @@ export default function EmailImport({
     setShowSetup(false);
   };
   const list = settings ? steps(progress.provider, settings, reopen, skip) : [];
-  // Part 4 (the script) is only for when the filter could not be made.
+  // Someone who made a Gmail filter earlier does not need the script.
   const next = list.find(
     (step) =>
       !progress.done.includes(step.id) &&
-      !(step.id === "script" && progress.done.includes("filter")),
+      !(step.id === "script" && (progress.done.includes("filter") || settings?.autoForwardAt)),
   );
   // Any step can be opened by clicking its title; otherwise the next one is open.
   const current = list.find((step) => step.id === openStep) || next;
   const automaticLeft =
-    progress.provider === "gmail" &&
-    !settings?.autoForwardAt &&
-    !progress.done.includes("filter") &&
-    !progress.done.includes("script");
+    progress.provider === "gmail" && !settings?.autoForwardAt && !progress.done.includes("script");
   // Job emails arriving means forwarding works, so the setup steps are done.
   const arrived = Boolean(settings?.imports.length);
   const setupDone = Boolean(settings?.key) && (!next || arrived);
@@ -764,7 +604,7 @@ export default function EmailImport({
               <h2>Connect your {providerName}</h2>
               <p>
                 {progress.provider === "gmail"
-                  ? "Step 1 brings in your job emails in a minute. The parts after it make it automatic and are optional. Use a computer."
+                  ? "Two steps, about 4 minutes, on a computer: your past job emails first, then new ones automatically."
                   : list.length === 1
                     ? "One step, about 2 minutes."
                     : `${list.length} steps, about 3 minutes.`}
@@ -855,14 +695,11 @@ export default function EmailImport({
               <button
                 className="button ghost"
                 onClick={() => {
-                  setOpenStep(
-                    list.find((step) => step.id !== "now" && !progress.done.includes(step.id))
-                      ?.id || "add",
-                  );
+                  setOpenStep("script");
                   setShowSetup(true);
                 }}
               >
-                Make it automatic
+                Turn on new emails
               </button>
             )}
             <button className="button ghost" onClick={() => setShowPast(!showPast)}>

@@ -39,6 +39,10 @@ A hand-forwarded email has no forwarding headers; one sent by a Gmail filter car
 
 When Gmail's forwarding is stuck, the user copies a script (`lib/gmail-script.ts`, with their address filled in) into script.new, runs `setup` once and allows it. A 15-minute trigger searches the job-email query for new messages and sends each one, as a plain-text "Fwd:" email starting with `[Sent by your Loopback script]`, to the Loopback address. The Worker treats that first line as automatic forwarding. Limits: 100 emails a day on personal Google accounts; copies appear in the user's Sent folder. Tested with fake Gmail objects (`lib/gmail-script.test.mjs`), not yet on a real Google account.
 
+## Two-step Gmail setup (PR 24)
+
+Step 1 sends past job emails once (Forward as attachment). Step 2 is the Loopback script (see "Part 4" above, now the standard step) for new emails every 15 minutes. The forwarding-address and filter steps were removed from the guide after they got stuck on Prakhar's account; the script worked there on 2026-12-22.
+
 ## Send to Loopback buttons
 
 For one-off emails, and for providers that cannot forward automatically. Both send the open email to `POST /api/inbound` with the user's private key (shown in **Email import → Setup and address**). The result is the same as a forwarded email: it waits in the review list.
