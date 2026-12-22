@@ -9,7 +9,7 @@ export default function Terms() {
         ← Back to Loopback
       </a>
       <h1>Terms of use</h1>
-      <p className="legal-note">Last updated 17 December 2026</p>
+      <p className="legal-note">Last updated 22 December 2026</p>
       <p>
         Loopback is a free, non-commercial community project by Prakhar Nema. By using it you agree
         to these terms.
@@ -24,6 +24,10 @@ export default function Terms() {
         </li>
         <li>Don&apos;t write several reviews of the same person from different accounts.</li>
         <li>Don&apos;t share confidential information you agreed to keep private.</li>
+        <li>
+          Use the people suggestions in voice notes only to identify who you dealt with. Don&apos;t
+          copy, store in bulk or resell search results.
+        </li>
       </ul>
 
       <h2>Moderation</h2>

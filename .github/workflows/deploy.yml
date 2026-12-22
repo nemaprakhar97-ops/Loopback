@@ -61,12 +61,15 @@ jobs:
           MODERATOR_EMAILS: ${{ secrets.MODERATOR_EMAILS }}
           # Optional until the email domain is bought, e.g. in.example.com.
           INBOUND_DOMAIN: ${{ secrets.INBOUND_DOMAIN }}
+          # Optional: finds LinkedIn profiles for people named in voice notes.
+          BRAVE_SEARCH_KEY: ${{ secrets.BRAVE_SEARCH_KEY }}
         run: |
           jq -n \
             --arg id "$GOOGLE_CLIENT_ID" \
             --arg secret "$GOOGLE_CLIENT_SECRET" \
             --arg mods "$MODERATOR_EMAILS" \
             --arg inbound "$INBOUND_DOMAIN" \
-            '{GOOGLE_CLIENT_ID:$id, GOOGLE_CLIENT_SECRET:$secret, MODERATOR_EMAILS:$mods, INBOUND_DOMAIN:$inbound}' > secrets.json
+            --arg brave "$BRAVE_SEARCH_KEY" \
+            '{GOOGLE_CLIENT_ID:$id, GOOGLE_CLIENT_SECRET:$secret, MODERATOR_EMAILS:$mods, INBOUND_DOMAIN:$inbound, BRAVE_SEARCH_KEY:$brave}' > secrets.json
           npx wrangler secret bulk secrets.json --config dist/server/wrangler.json
           rm secrets.json

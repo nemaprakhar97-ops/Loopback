@@ -122,10 +122,28 @@ export async function body(request: Request): Promise<JsonObject> {
   sameOrigin(request);
   if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json"))
     throw new ApiError(415, "Send this form as JSON.");
-  const MAX = 64 * 1024;
+  const bytes = await readBytes(
+    request,
+    64 * 1024,
+    "This entry is too large. Shorten the notes or timeline.",
+  );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new ApiError(400, "The form contains invalid JSON.");
+  }
+  return object(parsed);
+}
+
+/** Reads a request body, stopping as soon as it passes `max` bytes. */
+export async function readBytes(
+  request: Request,
+  max: number,
+  tooLarge: string,
+): Promise<Uint8Array> {
   const declared = request.headers.get("Content-Length");
-  if (declared && Number(declared) > MAX)
-    throw new ApiError(413, "This entry is too large. Shorten the notes or timeline.");
+  if (declared && Number(declared) > max) throw new ApiError(413, tooLarge);
   if (!request.body) throw new ApiError(400, "The form is empty.");
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -135,9 +153,9 @@ export async function body(request: Request): Promise<JsonObject> {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > MAX) {
+      if (length > max) {
         await reader.cancel();
-        throw new ApiError(413, "This entry is too large. Shorten the notes or timeline.");
+        throw new ApiError(413, tooLarge);
       }
       chunks.push(value);
     }
@@ -150,13 +168,7 @@ export async function body(request: Request): Promise<JsonObject> {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  } catch {
-    throw new ApiError(400, "The form contains invalid JSON.");
-  }
-  return object(parsed);
+  return bytes;
 }
 
 function interview(row: StoredRow): Interview {
@@ -313,6 +325,13 @@ export async function companies(): Promise<Response> {
     ),
   });
 }
+/** Rounds as they appear in a shared review: no time spent and no interviewer profile links. */
+const sharedRounds = (process: Interview) =>
+  (process.rounds || []).map((r) => ({
+    ...r,
+    minutes: 0,
+    people: r.people.map(({ linkedinUrl: _private, ...p }) => p),
+  }));
 export async function createReview(request: Request): Promise<Response> {
   const owner = await user(request);
   const input = await body(request);
@@ -334,8 +353,7 @@ export async function createReview(request: Request): Promise<Response> {
   const payload = {
     ...reviewContext(process),
     ...clean,
-    rounds:
-      input.shareRounds === true ? (process.rounds || []).map((r) => ({ ...r, minutes: 0 })) : [],
+    rounds: input.shareRounds === true ? sharedRounds(process) : [],
     period: clean.period || (process.appliedDate || now).slice(0, 7),
     isDemo: false,
     evidence: "Self-reported",
@@ -368,8 +386,7 @@ export async function updateReview(request: Request, id: string): Promise<Respon
   const payload = {
     ...reviewContext(process),
     ...clean,
-    rounds:
-      input.shareRounds === true ? (process.rounds || []).map((r) => ({ ...r, minutes: 0 })) : [],
+    rounds: input.shareRounds === true ? sharedRounds(process) : [],
     period: clean.period || (process.appliedDate || row.created_at).slice(0, 7),
     isDemo: false,
     evidence: "Self-reported",
@@ -657,6 +674,8 @@ const actions = [
   "signup_prompt_shown",
   "signup_clicked",
   "signup_dismissed",
+  "voice_filled",
+  "voice_person_linked",
 ];
 async function fingerprint(value: string) {
   const bytes = await crypto.subtle.digest(
@@ -802,6 +821,7 @@ export async function deleteAccount(request: Request): Promise<Response> {
     db.prepare("DELETE FROM manager_reviews WHERE owner = ?").bind(owner),
     db.prepare("DELETE FROM email_imports WHERE owner_id = ?").bind(owner),
     db.prepare("DELETE FROM import_addresses WHERE user_id = ?").bind(owner),
+    db.prepare("DELETE FROM voice_usage WHERE user_id = ?").bind(owner),
     db.prepare("DELETE FROM activity_daily WHERE account = ?").bind(accountHash),
     db.prepare("DELETE FROM beta_feedback WHERE sender = ?").bind(accountHash),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(owner),

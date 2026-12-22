@@ -10,7 +10,7 @@ export default function Privacy() {
         ← Back to Loopback
       </a>
       <h1>Privacy policy</h1>
-      <p className="legal-note">Last updated 17 December 2026</p>
+      <p className="legal-note">Last updated 22 December 2026</p>
       <p>
         Loopback is an independent, non-commercial community project by Prakhar Nema that helps job
         seekers track hiring processes and share their experiences. This page explains what Loopback
@@ -39,6 +39,15 @@ export default function Privacy() {
           files. The email itself is not stored. Emails that are not about a job application are
           dropped. Facts you don&apos;t add to your tracker are deleted after 30 days, and turning
           email import off deletes them at once.
+        </li>
+        <li>
+          <b>Voice notes (only if you use them):</b> your recording is sent to Cloudflare&apos;s AI
+          service, turned into text and discarded. The text is used to fill in your private entry
+          and, if you save it, kept in that entry&apos;s private notes. Neither is used to train AI
+          models. To suggest LinkedIn profiles, the name and company of a person you mention may be
+          sent to Brave Search, without anything about you. Only the profile you pick is saved, and
+          an interviewer&apos;s profile link is never part of a shared review. We also count how
+          many voice notes and searches your account uses each day.
         </li>
         <li>
           <b>Usage counts:</b> which features are used each day, linked to a random browser ID and a
@@ -73,13 +82,16 @@ export default function Privacy() {
       <ul>
         <li>We don&apos;t sell, rent or share your data with anyone for money or marketing.</li>
         <li>We don&apos;t show ads.</li>
-        <li>We don&apos;t read your email, LinkedIn, WhatsApp or job portal accounts.</li>
+        <li>
+          We don&apos;t read or sign in to your email, LinkedIn, WhatsApp or job portal accounts.
+        </li>
       </ul>
 
       <h2>Where it is stored</h2>
       <p>
         Data is stored on Cloudflare (Workers and D1), which hosts the site. Sign-in is handled by
-        Google. Both act only as service providers.
+        Google. Brave Search may look up people you name in a voice note. They act only as service
+        providers.
       </p>
 
       <h2 id="delete">Deleting your data</h2>

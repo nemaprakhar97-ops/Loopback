@@ -19,6 +19,9 @@ for (const [input, output] of [
   ["lib/email-import.ts", "email-import.mjs"],
   ["lib/imports.ts", "imports.mjs"],
   ["lib/mail-parse.ts", "mail-parse.mjs"],
+  ["lib/tracker.ts", "tracker.mjs"],
+  ["lib/voice.ts", "voice.mjs"],
+  ["lib/voice-api.ts", "voice-api.mjs"],
 ]) {
   const source = await readFile(resolve(root, input), "utf8");
   let code = ts.transpileModule(source, {
@@ -1457,6 +1460,205 @@ if (process.argv.includes("--load")) {
   } finally {
     http.close();
   }
+}
+
+// Voice notes and people search: signed-in only, inside daily limits, nothing invented.
+{
+  const voice = await import(
+    new URL(`file:///${resolve(generated, "voice-api.mjs").replaceAll("\\", "/")}`)
+  );
+  const env = globalThis.__loopbackTestEnv;
+  const run = async (name, req, status) => {
+    const response = await server.api(() => voice[name](req));
+    assert.equal(response.status, status, `${name}: ${await response.clone().text()}`);
+    checks++;
+    return response.json();
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  const audio = (identity, data = "UklGRsynthetic", type = "audio/wav", extra = {}) => {
+    const { headers } = request("/", "GET", undefined, identity);
+    headers.set("Content-Type", type);
+    for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+    return new Request("https://loopback.example.test/api/voice/transcribe", {
+      method: "POST",
+      headers,
+      body: data,
+    });
+  };
+  const said = (identity, change = {}) =>
+    request(
+      "/api/voice/extract",
+      "POST",
+      { text: "I met Synthetic Person at Synthetic Bank yesterday.", today, ...change },
+      identity,
+    );
+  const person = (identity, name = "Synthetic Person") =>
+    request("/api/people", "POST", { name, company: "Synthetic Bank" }, identity);
+
+  // Anonymous visitors can't spend the free allowance.
+  await run("transcribe", audio(null), 401);
+  await run("extract", said(null), 401);
+  await run("findPeople", person(null), 401);
+  // Without Workers AI (local development) the answer is clear and nothing is counted.
+  await run("transcribe", audio("voice"), 503);
+
+  const calls = [];
+  let answer = () => ({ text: " hello " });
+  env.AI = {
+    async run(model, input) {
+      calls.push({ model, input });
+      return answer();
+    },
+  };
+  assert.equal((await run("transcribe", audio("voice"), 200)).text, "hello");
+  await run("transcribe", audio("voice", "not-a-wav"), 400);
+  await run("transcribe", audio("voice", "UklGR", "text/plain"), 415);
+  await run("transcribe", audio("voice", "UklGR" + "A".repeat(2_700_000)), 413);
+  await run(
+    "transcribe",
+    audio("voice", "UklGR", "audio/wav", { Origin: "https://hostile.example.test" }),
+    403,
+  );
+  assert.equal(calls.length, 1);
+
+  // A failed call is given back; the shared free allowance has its own message.
+  const used = (identity, kind) =>
+    sqlite
+      .prepare("SELECT count FROM voice_usage WHERE user_id = ? AND kind = ?")
+      .get(identity === "*" ? "*" : `synthetic-user-${identity}`, kind)?.count ?? 0;
+  answer = () => {
+    throw new Error("4006: you have used up your daily free allocation of 10,000 neurons");
+  };
+  assert.match((await run("transcribe", audio("voice"), 429)).error, /used up/);
+  answer = () => {
+    throw new Error("PRIVATE upstream detail");
+  };
+  assert.doesNotMatch((await run("transcribe", audio("voice"), 502)).error, /PRIVATE/);
+  assert.equal(used("voice", "minutes"), 1);
+
+  // The model's answer is checked: invented people and impossible values are dropped.
+  answer = () => ({
+    response: {
+      company: "Synthetic Bank",
+      hrName: "Invented Name",
+      hrRating: 9,
+      rounds: [{ kind: "Technical", people: [{ name: "Synthetic Person", rating: 4 }] }],
+      nextUpdate: "2026-02-30",
+    },
+  });
+  const { details } = await run("extract", said("voice"), 200);
+  assert.equal(details.company, "Synthetic Bank");
+  assert.equal(details.hrName, "");
+  assert.equal(details.hrRating, 0);
+  assert.equal(details.nextUpdate, "");
+  assert.equal(details.rounds[0].people[0].name, "Synthetic Person");
+  await run("extract", said("voice", { text: "short" }), 400);
+  await run("extract", said("voice", { today: "2020-01-01" }), 400);
+  answer = () => ({ response: "not json" });
+  await run("extract", said("voice"), 502);
+
+  // Limits are per person: one heavy user can't lock out another.
+  answer = () => ({ response: {} });
+  while (used("voice", "notes") < voice.DAILY.notes) await run("extract", said("voice"), 200);
+  await run("extract", said("voice"), 429);
+  await run("extract", said("voice-2"), 200);
+
+  // People search: off without a key, then through Brave only, never LinkedIn itself.
+  assert.deepEqual(await run("findPeople", person("voice"), 200), { searched: false, matches: [] });
+  env.BRAVE_SEARCH_KEY = "synthetic-key";
+  const realFetch = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async (url) => {
+    fetched.push(new URL(url));
+    return Response.json({
+      web: {
+        results: [
+          { url: "https://example.test/in/x", title: "Not LinkedIn" },
+          {
+            url: "https://in.linkedin.com/in/synthetic-person?trk=x",
+            title: "Synthetic Person - Recruiter - Synthetic Bank | LinkedIn",
+          },
+        ],
+      },
+    });
+  };
+  try {
+    const found = await run("findPeople", person("voice", 'Synthetic "Person" -site:x'), 200);
+    assert.deepEqual(found.matches, [
+      {
+        name: "Synthetic Person",
+        headline: "Recruiter · Synthetic Bank",
+        url: "https://www.linkedin.com/in/synthetic-person",
+      },
+    ]);
+    assert.equal(fetched[0].hostname, "api.search.brave.com");
+    assert.doesNotMatch(fetched[0].searchParams.get("q").slice(20), /["]|\s-/);
+    // The total for everyone holds even when each person is under their own limit.
+    for (let i = 0; i < voice.PEOPLE_TOTAL + 5; i++)
+      await run("findPeople", person("voice-many-" + (i % 6)), 200);
+    assert.equal(fetched.length, voice.PEOPLE_TOTAL);
+    assert.equal(used("*", "people"), voice.PEOPLE_TOTAL);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete env.BRAVE_SEARCH_KEY;
+    delete env.AI;
+  }
+
+  // An interviewer's profile link is saved privately and never shared.
+  const link = "https://www.linkedin.com/in/synthetic-interviewer";
+  const { process: linked } = await call(
+    "createProcess",
+    request(
+      "/api/processes",
+      "POST",
+      {
+        ...entry,
+        rounds: [
+          {
+            kind: "Technical",
+            result: "Qualified",
+            feedback: "Generic",
+            minutes: 45,
+            people: [
+              {
+                name: "Synthetic Person",
+                rating: 4,
+                conduct: "Respectful",
+                balance: "Not discussed",
+                linkedinUrl: link + "/?trk=x",
+              },
+            ],
+          },
+        ],
+      },
+      "voice",
+    ),
+    undefined,
+    201,
+  );
+  assert.equal(linked.rounds[0].people[0].linkedinUrl, link);
+  const { review: sharedVoice } = await call(
+    "createReview",
+    request(
+      "/api/reviews",
+      "POST",
+      { ...reviewDraft, processId: linked.id, shareRounds: true },
+      "voice",
+    ),
+    undefined,
+    201,
+  );
+  assert.equal(sharedVoice.rounds[0].people[0].name, "Synthetic Person");
+  assert.doesNotMatch(JSON.stringify(sharedVoice), /synthetic-interviewer/);
+  // Contributor, non-contributor, moderator and visitor feeds carry no interviewer link.
+  for (const who of ["voice", "voice-2", "mod", null])
+    assert.doesNotMatch(
+      JSON.stringify(await call("listReviews", request("/api/reviews", "GET", undefined, who))),
+      /synthetic-interviewer/,
+    );
+  await call("deleteAccount", request("/api/account", "DELETE", { confirm: "DELETE" }, "voice"));
+  assert.equal(used("voice", "notes"), 0);
+  checks += 18;
 }
 
 sqlite.close();
