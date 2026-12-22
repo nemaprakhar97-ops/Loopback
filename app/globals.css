@@ -4181,3 +4181,15 @@ button.import-wizard-title:focus-visible {
   font-size: 13px;
   color: #6f6787;
 }
+/* Narrow phones: actions go under the email so its title is not split mid-word. */
+@media (max-width: 400px) {
+  .import-group .email-import-row {
+    flex-wrap: wrap;
+  }
+  .email-import-summary {
+    overflow-wrap: break-word;
+  }
+  .from-tag {
+    white-space: nowrap;
+  }
+}

@@ -10,6 +10,7 @@ import {
   type ImportDraft,
 } from "@/lib/email-import";
 import { prettyDate } from "./data";
+import { gmailScript } from "@/lib/gmail-script";
 import {
   SelectAll,
   AddressPopup,
@@ -29,6 +30,7 @@ interface Settings {
   key: string;
   confirmation: Confirmation | null;
   forwardAll?: boolean;
+  autoForwardAt?: string;
   imports: Pending[];
 }
 type Provider = "gmail" | "outlook" | "icloud" | "other";
@@ -190,6 +192,17 @@ function steps(
               Keep <b>Disable forwarding</b> selected. Never choose{" "}
               <b>Forward a copy of incoming mail</b>: that sends all your email.
             </p>
+            <p className="hint">
+              <b>
+                No Add a forwarding address button, or Gmail says You already have the forwarding
+                address?
+              </b>{" "}
+              Gmail&apos;s forwarding screens are stuck for some accounts. Skip parts 1 to 3 and{" "}
+              <button className="subtle-link" onClick={() => reopen("script")}>
+                use the Loopback script (part 4)
+              </button>
+              : it needs no forwarding settings.
+            </p>
             <ForwardingSettings />
             <AddressPopup address={s.address} />
             <p className="hint">
@@ -274,17 +287,75 @@ function steps(
               </li>
             </ol>
             <p className="import-warning">
-              Does <b>Forward it to</b> only show <b>Add forwarding address</b>? Then Gmail
-              hasn&apos;t confirmed your Loopback address yet.{" "}
+              Is <b>Forward it</b> greyed out, with only <b>Add forwarding address</b>? Gmail
+              hasn&apos;t confirmed your Loopback address.{" "}
               <button className="subtle-link" onClick={() => reopen("confirm")}>
-                Go back to the confirm step
+                Try the confirm step
+              </button>{" "}
+              or{" "}
+              <button className="subtle-link" onClick={() => reopen("script")}>
+                use the Loopback script (part 4)
               </button>
+              .
             </p>
+            {s.autoForwardAt ? (
+              <p className="import-ok">✓ It works: a job email has already arrived through it.</p>
+            ) : (
+              <p className="hint">
+                Loopback shows &quot;✓ It works&quot; here when the first job email arrives through
+                the filter.
+              </p>
+            )}
             <SearchBar />
             <CreateFilter address={s.address} />
           </>
         ),
         doneLabel: "I've created the filter",
+      },
+      {
+        id: "script",
+        title: "Part 4, if Gmail won't forward: the Loopback script",
+        body: (
+          <>
+            <p className="hint">
+              Only if parts 1 to 3 didn&apos;t work. A small script in your own Google account
+              checks for new job emails every 15 minutes and sends them to Loopback. Loopback never
+              gets access to your mailbox. About 3 minutes, on a computer.
+            </p>
+            <ol className="import-clicks">
+              <li>
+                <Copy text={gmailScript(s.address)} label="Copy the Loopback script" primary />
+              </li>
+              <li>
+                <Open href="https://script.new">Open a new Google script</Open>
+                <span className="hint"> Sign in with the same Google account as your Gmail.</span>
+              </li>
+              <li>
+                Click inside the code, press <b>Ctrl+A</b> (Mac: Cmd+A), then <b>Ctrl+V</b> to
+                replace it with the Loopback script. Click the <b>💾 Save</b> icon.
+              </li>
+              <li>
+                In the menu next to <b>▶ Run</b> at the top, choose <b>setup</b>, then click{" "}
+                <b>▶ Run</b>.
+              </li>
+              <li>
+                Click <b>Review permissions</b> and choose your account. Google warns that it
+                hasn&apos;t verified the app: that&apos;s because it is your own script. Click{" "}
+                <b>Advanced</b>, then <b>Go to Untitled project (unsafe)</b>, then <b>Allow</b>.
+              </li>
+            </ol>
+            {s.autoForwardAt ? (
+              <p className="import-ok">✓ It works: job emails are arriving automatically.</p>
+            ) : (
+              <p className="hint">
+                Today&apos;s job emails arrive within a minute, and Loopback then shows &quot;✓
+                Automatic forwarding works&quot;. To stop it later, open the script, click the ⏰
+                Triggers icon and delete the trigger. The copies it sends show in your Sent folder.
+              </p>
+            )}
+          </>
+        ),
+        doneLabel: "I've run the script",
       },
     ];
   if (provider === "outlook")
@@ -464,12 +535,19 @@ export default function EmailImport({
     setShowSetup(false);
   };
   const list = settings ? steps(progress.provider, settings, reopen, skip) : [];
-  const next = list.find((step) => !progress.done.includes(step.id));
+  // Part 4 (the script) is only for when the filter could not be made.
+  const next = list.find(
+    (step) =>
+      !progress.done.includes(step.id) &&
+      !(step.id === "script" && progress.done.includes("filter")),
+  );
   // Any step can be opened by clicking its title; otherwise the next one is open.
   const current = list.find((step) => step.id === openStep) || next;
   const automaticLeft =
     progress.provider === "gmail" &&
-    list.some((step) => step.id === "filter" && !progress.done.includes("filter"));
+    !settings?.autoForwardAt &&
+    !progress.done.includes("filter") &&
+    !progress.done.includes("script");
   // Job emails arriving means forwarding works, so the setup steps are done.
   const arrived = Boolean(settings?.imports.length);
   const setupDone = Boolean(settings?.key) && (!next || arrived);
@@ -686,7 +764,7 @@ export default function EmailImport({
               <h2>Connect your {providerName}</h2>
               <p>
                 {progress.provider === "gmail"
-                  ? "Step 1 brings in your job emails in a minute. Parts 1 to 3 make it automatic and are optional. Use a computer."
+                  ? "Step 1 brings in your job emails in a minute. The parts after it make it automatic and are optional. Use a computer."
                   : list.length === 1
                     ? "One step, about 2 minutes."
                     : `${list.length} steps, about 3 minutes.`}
@@ -760,6 +838,17 @@ export default function EmailImport({
                 ? "Check them, then add them to your applications."
                 : "New job emails will appear here."}
             </p>
+            {settings.autoForwardAt ? (
+              <p className="import-ok">
+                ✓ Automatic forwarding works. New job emails arrive by themselves.
+              </p>
+            ) : (
+              progress.provider === "gmail" && (
+                <p className="hint">
+                  Not automatic yet: new job emails arrive only when you forward them.
+                </p>
+              )
+            )}
           </div>
           <div className="actions">
             {automaticLeft && (

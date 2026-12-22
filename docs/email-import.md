@@ -31,6 +31,14 @@ Gmail's forwarding page also offers "Forward a copy of incoming mail", which sen
 
 Gmail setup starts with step 1, "Send your job emails to Loopback": open the job-email search, select all, ⋮ → Forward as attachment, paste the address, Send. Gmail asks for no verification for a manual forward, so this works whatever the Forwarding page looks like. The app checks every 5 seconds and shows the emails when they arrive. Automatic forwarding (add address, confirm, filter) follows as optional parts 1 to 3; any step can be opened by its title, and "Skip automatic setup" marks them done.
 
+## Is automatic forwarding working? (PR 23)
+
+A hand-forwarded email has no forwarding headers; one sent by a Gmail filter carries `X-Forwarded-To` and `X-Forwarded-For`, and Outlook redirects carry `Resent-From`/`Resent-To`. The Worker stores the time of the last such email in `import_addresses.auto_forward_at` (migration 0018) and the app shows "✓ Automatic forwarding works" or "Not automatic yet". If Gmail's Forwarding page shows a box after "Forward a copy of incoming mail to" but no "Add a forwarding address" button, an address is already added: leave that page alone and pick the address under "Forward it to" in the filter.
+
+## Part 4: the Loopback script (PR 23)
+
+When Gmail's forwarding is stuck, the user copies a script (`lib/gmail-script.ts`, with their address filled in) into script.new, runs `setup` once and allows it. A 15-minute trigger searches the job-email query for new messages and sends each one, as a plain-text "Fwd:" email starting with `[Sent by your Loopback script]`, to the Loopback address. The Worker treats that first line as automatic forwarding. Limits: 100 emails a day on personal Google accounts; copies appear in the user's Sent folder. Tested with fake Gmail objects (`lib/gmail-script.test.mjs`), not yet on a real Google account.
+
 ## Send to Loopback buttons
 
 For one-off emails, and for providers that cannot forward automatically. Both send the open email to `POST /api/inbound` with the user's private key (shown in **Email import → Setup and address**). The result is the same as a forwarded email: it waits in the review list.
