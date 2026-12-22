@@ -149,6 +149,7 @@ function roundList(raw: unknown) {
           rating: numeric(p.rating, 5),
           conduct: enumField(p.conduct, MANNERS, "conduct"),
           balance: enumField(p.balance, BALANCE, "work-life balance"),
+          ...(p.linkedinUrl ? { linkedinUrl: linkedInField(p.linkedinUrl) } : {}),
         };
       }),
     };

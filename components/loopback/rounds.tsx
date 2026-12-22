@@ -88,6 +88,14 @@ export function RoundSummary({
             <p key={j}>
               <strong>{p.name || "Interviewer " + (j + 1)}</strong> · {scores[p.rating]} · Conduct —{" "}
               {p.conduct} · Work-life balance — {p.balance}
+              {privateView && p.linkedinUrl && (
+                <>
+                  {" · "}
+                  <a className="subtle-link" target="_blank" rel="noreferrer" href={p.linkedinUrl}>
+                    LinkedIn
+                  </a>
+                </>
+              )}
             </p>
           ))}
         </section>
@@ -256,6 +264,14 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
                       maxLength={100}
                       placeholder="Name or leave blank"
                       onChange={(e) => member(i, j, { name: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Interviewer LinkedIn URL (private)
+                    <input
+                      className="input"
+                      value={m.linkedinUrl || ""}
+                      onChange={(e) => member(i, j, { linkedinUrl: e.target.value })}
                     />
                   </label>
                   <Rating

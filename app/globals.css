@@ -4051,3 +4051,133 @@ button.import-wizard-title:focus-visible {
   max-width: 100%;
   box-shadow: 0 2px 6px rgba(30, 20, 60, 0.1);
 }
+
+/* Voice notes: record, then check what was filled in. */
+@media (max-width: 640px) {
+  .voice-heading {
+    flex-wrap: wrap;
+  }
+}
+.voice-note,
+.voice-filled {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.voice-note p,
+.voice-filled p,
+.voice-filled h3 {
+  margin: 0;
+}
+.voice-prompts {
+  list-style: disc;
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  color: #6f6787;
+  font-size: 14px;
+}
+.voice-button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 60px;
+  border: 0;
+  border-radius: 14px;
+  background: #5b48a8;
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.voice-button:disabled {
+  opacity: 0.6;
+}
+.voice-button.recording {
+  background: #a33a3a;
+}
+.voice-status {
+  min-height: 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: #f1eefb;
+  font-weight: 600;
+}
+.voice-others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.voice-privacy {
+  font-size: 13px;
+  color: #6f6787;
+}
+.voice-filled {
+  background: #f6f3fd;
+  border: 1px solid #e6e1f5;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 18px;
+}
+.voice-filled h3 {
+  font-size: 16px;
+}
+.voice-person {
+  border: 1px solid #e6e1f5;
+  border-radius: 12px;
+  background: #fff;
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.voice-person legend {
+  float: left; /* keeps a wrapped question inside the box */
+  width: 100%;
+  font-weight: 600;
+  padding: 0 4px;
+}
+.voice-match {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.voice-match label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 40px;
+  min-width: 0;
+  cursor: pointer;
+}
+.voice-match label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.voice-match small {
+  display: block;
+  color: #6f6787;
+}
+.voice-match .subtle-link {
+  flex: none;
+}
+.voice-manual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.voice-manual label {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 13px;
+  color: #6f6787;
+}

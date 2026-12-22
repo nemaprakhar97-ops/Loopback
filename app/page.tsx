@@ -66,6 +66,8 @@ import { companyStats, type CompanyStats } from "@/lib/levels";
 import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
+import VoiceNote, { VoiceFilled } from "@/components/loopback/voice-note";
+import { applyDetails, likelyEntries, type VoiceDetails } from "@/lib/voice";
 import Founder from "@/components/loopback/founder";
 function track(detail: string) {
   window.dispatchEvent(new CustomEvent("loopback-action", { detail }));
@@ -277,6 +279,14 @@ export default function Home() {
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [editor, setEditor] = useState<Interview | null>(null);
   const [editingExisting, setEditingExisting] = useState(false);
+  // Voice note: `speaking` holds the entry it is for ("" for any); `voice` what it filled.
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  const [voice, setVoice] = useState<{
+    details: VoiceDetails;
+    transcript: string;
+    target: string;
+    options: Interview[];
+  } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<"timeline" | "notes">("timeline");
   const [newUpdate, setNewUpdate] = useState({
@@ -488,7 +498,39 @@ export default function Home() {
     .slice(0, 4);
   const selected = records.find((p) => p.id === selectedId);
   const profileReviews = profile?.items || [];
+  /** Opens the form filled from a voice note, on an existing entry or a new one. */
+  function fillFrom(
+    details: VoiceDetails,
+    transcript: string,
+    options: Interview[],
+    target: string,
+  ) {
+    const existing = options.find((p) => p.id === target);
+    setVoice({ details, transcript, options, target: existing?.id || "" });
+    setEditingExisting(!!existing);
+    setAfterSave(false);
+    setFormError("");
+    setSelectedId(null);
+    setSpeaking(null);
+    setEditor(
+      applyDetails(
+        existing || { ...emptyInterview(), appliedDate: "", rounds: [] },
+        details,
+        transcript,
+        dateAt(),
+      ),
+    );
+  }
+  function voiceFilled(details: VoiceDetails, transcript: string) {
+    const { options, match } = likelyEntries(processes, details);
+    const chosen = processes.find((p) => p.id === speaking);
+    // Started from an entry: that entry is the default even if the name was misheard.
+    const list = chosen && !options.includes(chosen) ? [chosen, ...options] : options;
+    track("voice_filled");
+    fillFrom(details, transcript, list, chosen?.id || match?.id || "");
+  }
   function openEditor(interview?: Interview, forReview = false) {
+    setVoice(null);
     setAfterSave(forReview);
     setFormError("");
     setEditingExisting(!!interview);
@@ -516,6 +558,9 @@ export default function Home() {
         )
       )
         throw new Error("Use a LinkedIn profile URL such as https://www.linkedin.com/in/name/.");
+      const linked =
+        !!voice &&
+        (!!editor.linkedinUrl || !!editor.rounds?.some((r) => r.people.some((m) => m.linkedinUrl)));
       if (editor.stage === "Interviewing" || editor.rounds?.length) editor.interviewed = true;
       if (editor.stage === "Offer") editor.offered = true;
       if (editingExisting && editor.isDemo) {
@@ -537,6 +582,7 @@ export default function Home() {
           track("interview_saved");
           track(editor.quick ? "quick_saved" : "detailed_saved");
         }
+        if (linked) track("voice_person_linked");
         switchMode("real");
         if (afterSave) {
           setAfterSave(false);
@@ -1081,7 +1127,7 @@ export default function Home() {
           </div>
           {view === "journal" ? (
             <>
-              <div className="heading-row">
+              <div className="heading-row voice-heading">
                 <div className="heading-copy">
                   <h1>My applications</h1>
                   <p>Track conversations, follow up and share your experience.</p>
@@ -1089,7 +1135,10 @@ export default function Home() {
                     View time &amp; portal conversions
                   </button>
                 </div>
-                {btn("+ Add interview", () => openEditor(), "primary")}
+                <div className="actions">
+                  {btn("Speak about an interview", () => setSpeaking(""), "primary")}
+                  {btn("+ Add interview", () => openEditor())}
+                </div>
               </div>
               {mode === "demo" ? (
                 <div className="hero-banner">
@@ -1429,12 +1478,43 @@ export default function Home() {
             </>
           ) : (
             <form onSubmit={saveInterview}>
+              {voice && (
+                <VoiceFilled
+                  key={voice.target}
+                  entry={editor}
+                  details={voice.details}
+                  transcript={voice.transcript}
+                  options={voice.options}
+                  target={voice.target}
+                  onTarget={(id) => fillFrom(voice.details, voice.transcript, voice.options, id)}
+                  onChange={setEditor}
+                  onRedo={() => {
+                    setEditor(null);
+                    setSpeaking(voice.target);
+                  }}
+                />
+              )}
               <Entry p={editor} set={setEditor} />
               {err}
               <button disabled={busy} className="button primary">
                 {afterSave ? "Save privately and review" : "Save interview"}
               </button>
             </form>
+          )}
+        </Modal>
+      )}
+      {speaking !== null && (
+        <Modal title="Tell us how it went" onClose={() => setSpeaking(null)}>
+          {session.signedIn ? (
+            <VoiceNote onFilled={voiceFilled} />
+          ) : (
+            <>
+              <p>
+                Speak for a minute and Loopback fills in the interview for you. Sign in so it can be
+                saved in your private journal.
+              </p>
+              {signin}
+            </>
           )}
         </Modal>
       )}
@@ -1487,6 +1567,11 @@ export default function Home() {
               navigate("analytics");
             })}
             {btn("Log update", () => setShowUpdate(!showUpdate))}
+            {!selected.isDemo &&
+              btn("Voice note", () => {
+                setSpeaking(selected.id);
+                setSelectedId(null);
+              })}
             {btn("Edit", () => openEditor(selected))}
             {btn("Review", () => startReview(selected), "primary")}
             {btn(

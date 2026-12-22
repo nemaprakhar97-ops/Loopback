@@ -14,6 +14,8 @@ export default defineConfig({
       configPath: "./wrangler.jsonc",
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
       inspectorPort: false,
+      // Workers AI only runs on Cloudflare and needs a login, so local dev skips it by default.
+      remoteBindings: process.env.LOOPBACK_REMOTE_AI === "1",
     }),
   ],
 });

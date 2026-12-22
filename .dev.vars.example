@@ -4,6 +4,8 @@ DEV_LOGIN=1
 DEV_LOGIN_EMAIL=dev@loopback.local
 # Lets the local dev account open the moderator and founder screens.
 MODERATOR_EMAILS=dev@loopback.local
+# Optional: LinkedIn profile suggestions in voice notes (see docs/voice-notes.md).
+# BRAVE_SEARCH_KEY=
 # Optional: test real Google sign-in locally (redirect URI http://localhost:5173/auth/callback).
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=

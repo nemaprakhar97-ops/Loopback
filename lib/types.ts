@@ -3,6 +3,8 @@ export interface Interviewer {
   rating: number;
   conduct: string;
   balance: string;
+  /** Private: never part of a shared review. */
+  linkedinUrl?: string;
 }
 export interface Round {
   kind: string;

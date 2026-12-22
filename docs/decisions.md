@@ -2,6 +2,11 @@
 
 Every product, privacy, hosting and business decision, newest first. Dates are India time. Add an entry whenever a decision is made or changed, and say what it replaces. Code changes are listed in [CHANGELOG.md](../CHANGELOG.md); money ideas in [monetisation.md](monetisation.md).
 
+## 2026-12-22
+
+- **Interviews can be logged by voice** (Prakhar). The candidate speaks, and the form fills itself. Runs on Cloudflare Workers AI inside the free plan: audio is never stored, daily limits per person keep the free allowance fair, and nothing is saved until the candidate checks it. The AI fills a star rating only when the candidate gives a score or a clear verdict.
+- **LinkedIn profiles are suggested through a web search, not LinkedIn** (Prakhar asked for automatic LinkedIn search). LinkedIn's API terms forbid scraping and its open API has no people search, so Loopback looks up the name and company with Brave Search and asks the candidate to pick. Without a Brave key it opens LinkedIn's own search for them. Whether to add the key is Prakhar's call, because Brave asks for a card. An interviewer's profile link stays private and is removed from shared reviews. Details: [voice-notes.md](voice-notes.md).
+
 ## 2026-12-18
 
 - **Email import starts with forwarding, not Gmail settings** (PR 21, 2026-12-22). Prakhar got stuck on Gmail's forwarding page: his Forwarding tab showed no "Add a forwarding address" button, so step 1 could not be done and step 3 could not be opened. Setup now starts with a manual "Forward as attachment" of job emails, which needs no verification and works in any Gmail layout. Automatic forwarding is optional, every step can be opened, and users can skip it.
