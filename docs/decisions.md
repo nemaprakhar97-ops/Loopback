@@ -4,6 +4,7 @@ Every product, privacy, hosting and business decision, newest first. Dates are I
 
 ## 2026-12-27
 
+- **Only people who were rated are named** (PR 31). Publishing a shared interview used to include everyone listed in it, so an unrated person got an empty public profile. They are now left out on the server; the candidate's private entry keeps them.
 - **Share ratings, never the written review** (PR 30). Prakhar: "we don't show the review, but based on the review given raw, we would make sure that we rate allocate it accordingly into ratings." A candidate's own account stays in their private notes. Workers AI can read it once and suggest answers to fixed questions about HR and each interviewer; nothing is published until the candidate has checked, previewed and approved the ratings. The overall rating is the average of the answers given (at least two), and unanswered questions count for nobody. The server strips written text even from older reviews. Replaces the 2026-12-17 rule that signing up unlocks written reviews.
 - **Hiring managers show in both the Interviewers and the Managers tab** (PR 30). On the Managers page they sit in their own section, "Managers, as met in interviews", rated by candidates. They are never mixed with ratings from direct reports, which still need a self-declared direct report and moderator approval.
 

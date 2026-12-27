@@ -1640,6 +1640,12 @@ if (process.argv.includes("--load")) {
                 conduct: "Not recorded",
                 balance: "Not discussed",
               },
+              {
+                name: "Synthetic Unrated",
+                rating: 0,
+                conduct: "Not recorded",
+                balance: "Not discussed",
+              },
             ],
           },
         ],
@@ -1688,7 +1694,9 @@ if (process.argv.includes("--load")) {
   // Once shared, an interviewer's answers are public and the private notes are not.
   const answered = rated.rounds.map((r) => ({
     ...r,
-    people: r.people.map((p) => ({ ...p, relevant: "No", engaged: "No", rating: 1 })),
+    people: r.people.map((p) =>
+      p.name === "Synthetic Unrated" ? p : { ...p, relevant: "No", engaged: "No", rating: 1 },
+    ),
   }));
   await call(
     "updateProcess",
@@ -1713,6 +1721,9 @@ if (process.argv.includes("--load")) {
     .find((p) => p.name === "Synthetic Manager");
   assert.equal(met.relevant, "No");
   assert.equal(met.engaged, "No");
+  // Someone named in the entry but never rated is not published.
+  assert.ok(!JSON.stringify(open).includes("Synthetic Unrated"));
+  checks++;
   assert.ok(!JSON.stringify(open).includes("PRIVATE-"));
   checks += 3;
 

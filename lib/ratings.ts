@@ -131,6 +131,16 @@ export const withScores = (rounds: Round[]): Round[] =>
     people: r.people.map((p) => (p.rating ? p : { ...p, rating: personScore(p) })),
   }));
 
+const isRated = (p: Interviewer) =>
+  !!p.rating ||
+  p.conduct !== "Not recorded" ||
+  p.balance !== "Not discussed" ||
+  PERSON_QUESTIONS.some((q) => p[q.id]);
+
+/** Only people who were actually rated: nobody's name is shared with an empty rating. */
+export const ratedRounds = (rounds: Round[]): Round[] =>
+  rounds.map((r) => ({ ...r, people: r.people.filter(isRated) }));
+
 /** Yes and no counts for one question across several people or reviews. */
 export function tally(values: (string | undefined)[]) {
   const known = values.map(yesNo).filter((x) => x !== null);
