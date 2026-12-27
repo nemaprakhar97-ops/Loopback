@@ -28,6 +28,13 @@ const plural = (n: number, one: string, many = one + "s") => n + " " + (n === 1 
 const kindOf = (tab: Tab): RecruiterKind => (tab === "HR agency" ? "agency" : "individual");
 
 /** Interviewer profiles: first rating per interviewer per review, grouped by company. */
+const fromReviews = (minimum: number) =>
+  minimum > 1 ? `once ${minimum} different people have shared a review` : "from the first review";
+const NAMES_APPEAR =
+  NAMED_MIN > 1
+    ? `A person's name appears once ${NAMED_MIN} different people have reviewed them.`
+    : "Each review is one person's own account, so read it as one side of the story.";
+
 function interviewers(data: Review[]) {
   const map = new Map<string, Item>();
   for (const r of data)
@@ -205,8 +212,10 @@ function RecruiterDetail({
         {back}
         <h1 className="page-heading">Profile not available</h1>
         <div className="access-note">
-          This profile has no shared reviews yet, or fewer than {NAMED_MIN} different people have
-          reviewed this person. Been through their process?{" "}
+          This profile has no shared reviews yet
+          {NAMED_MIN > 1 &&
+            `, or fewer than ${NAMED_MIN} different people have reviewed this person`}
+          . Been through their process?{" "}
           <button className="button primary" onClick={contribute}>
             Share an interview
           </button>
@@ -342,11 +351,9 @@ function Companies({
       </div>
       {!shown.length && (
         <div className="access-note">
-          {q
-            ? "No company matches yet."
-            : "No company has shared response times or enough reviews yet."}{" "}
-          Response times appear as soon as one candidate shares theirs, and review scores once{" "}
-          {minimum} people have shared a review.
+          {q ? "No company matches yet." : "No company has response times or review scores yet."}{" "}
+          Response times appear as soon as one candidate shares theirs, and review scores{" "}
+          {fromReviews(minimum)}.
         </div>
       )}
     </>
@@ -555,8 +562,8 @@ export default function Directory({
           <p className="resp8-note">
             <b>ATS rejection</b> is the wait from applying to an automatic rejection. A slow one is
             the company&apos;s system, not its recruiters. <b>HR communication</b> is the wait until
-            a person first wrote. Shorter bars are better. Review scores appear once{" "}
-            {companyMinimum} different people have shared a review.
+            a person first wrote. Shorter bars are better. Review scores appear{" "}
+            {fromReviews(companyMinimum)}.
           </p>
           {own?.(q, type)}
           {own && <h2 className="own8-next">From all candidates</h2>}
@@ -573,8 +580,7 @@ export default function Directory({
         <>
           <p>
             {demo ? "Fictional examples only · " : "Self-reported experiences · "}First rating per
-            interviewer per review, grouped by company. A person&apos;s name appears once{" "}
-            {NAMED_MIN} different people have reviewed them.
+            interviewer per review, grouped by company. {NAMES_APPEAR}
           </p>
           {own?.(q, type)}
           {own && <h2 className="own8-next">From all candidates</h2>}
@@ -586,7 +592,7 @@ export default function Directory({
             {demo ? "Fictional examples only · " : "Self-reported experiences · "}
             {type === "HR agency"
               ? "How placement and HR agencies treat candidates, combined across their recruiters."
-              : `Recruiters and HR contacts, grouped by LinkedIn profile or by name and employer. A person's name appears once ${NAMED_MIN} different people have reviewed them.`}
+              : `Recruiters and HR contacts, grouped by LinkedIn profile or by name and employer. ${NAMES_APPEAR}`}
             {type === "Individual" &&
               hiddenCount > 0 &&
               ` ${plural(hiddenCount, "review counts", "reviews count")} towards the company until then.`}{" "}
@@ -605,7 +611,9 @@ export default function Directory({
                 ? "No matching profiles. Try another name, agency or company."
                 : type === "HR agency"
                   ? "No agency reviews shared yet."
-                  : "No recruiter has enough independent reviews to be named yet."}
+                  : NAMED_MIN > 1
+                    ? "No recruiter has enough independent reviews to be named yet."
+                    : "No recruiter reviews shared yet."}
             </div>
           )}
         </>

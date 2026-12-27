@@ -78,8 +78,10 @@ export default function Privacy() {
           share.
         </li>
         <li>
-          A named recruiter, interviewer or manager is shown only after enough different people have
-          reviewed them. Company-level scores and response times are public.
+          A recruiter, interviewer or manager you name in a shared review is shown publicly with
+          that review, from the first one. With few reviews, they may work out who wrote it. We plan
+          to show a person only after several different people have reviewed them, once there are
+          enough reviews. Company-level scores and response times are public.
         </li>
         <li>
           The site moderator can see shared reviews, reports and feedback to keep the community

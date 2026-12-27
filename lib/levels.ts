@@ -5,16 +5,22 @@
 // 2. Recruiter and HR agency: communication, ghosting and feedback.
 // 3. Interviewer and reporting manager: conduct, leadership and culture.
 //
-// A named individual (recruiter, interviewer or manager) is shown only after
-// NAMED_MIN independent accounts have reviewed them. Below that, the review still
-// counts towards the company, but the person's name and profile link are removed
-// on the server before anything leaves the database.
+// A named individual (recruiter, interviewer or manager) is shown once NAMED_MIN
+// independent accounts have reviewed them. Below that, the review still counts
+// towards the company, but the person's name and profile link are removed on the
+// server before anything leaves the database.
+//
+// Launch phase (Prakhar, 2026-12-27): every shared review shows from the first one,
+// so both minimums are 1. The plan is to go back to 5 for people (and 3 for company
+// scores) once there are enough reviews. Raise the two numbers below to do that: the
+// server and the wording on the review pages follow. The manager page's own text
+// (app/managers/page-content.json) and the privacy policy need the same change.
 import type { ExperienceReview } from "./types";
 
-/** Independent accounts needed before a named person's ratings are shown. Provisional. */
-export const NAMED_MIN = 5;
-/** Independent accounts needed before a company's aggregate is published. */
-export const COMPANY_MIN = 3;
+/** Independent accounts needed before a named person's ratings are shown. Planned: 5. */
+export const NAMED_MIN: number = 1;
+/** Independent accounts needed before a company's aggregate is published. Planned: 3. */
+export const COMPANY_MIN: number = 1;
 
 export const norm = (value: string) =>
   (value || "").normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
@@ -47,10 +53,14 @@ function distinctOwners(rows: OwnedReview[], keysOf: (r: ExperienceReview) => st
 }
 
 /**
- * Removes the names of people with fewer than NAMED_MIN independent reviewers.
+ * Removes the names of people with fewer than `min` independent reviewers.
  * A viewer always sees the names in their own reviews.
  */
-export function redactNamedPeople(rows: OwnedReview[], viewer?: string): ExperienceReview[] {
+export function redactNamedPeople(
+  rows: OwnedReview[],
+  viewer?: string,
+  min = NAMED_MIN,
+): ExperienceReview[] {
   const recruiterCount = distinctOwners(rows, (r) => [recruiterKey(r)]);
   const interviewerCount = distinctOwners(rows, (r) =>
     (r.rounds || []).flatMap((round) => round.people.map((p) => interviewerKey(p.name, r.company))),
@@ -58,13 +68,13 @@ export function redactNamedPeople(rows: OwnedReview[], viewer?: string): Experie
   return rows.map(({ owner, review }) => {
     if (viewer && owner === viewer) return review;
     const key = recruiterKey(review);
-    const recruiterShown = !key || recruiterCount(key) >= NAMED_MIN;
+    const recruiterShown = !key || recruiterCount(key) >= min;
     let hidden = !recruiterShown;
     const rounds = (review.rounds || []).map((round) => ({
       ...round,
       people: round.people.map((p) => {
         const k = interviewerKey(p.name, review.company);
-        if (!k || interviewerCount(k) >= NAMED_MIN) return p;
+        if (!k || interviewerCount(k) >= min) return p;
         hidden = true;
         return { ...p, name: "" };
       }),

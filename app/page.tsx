@@ -68,7 +68,7 @@ import CompanyGroups, { Scale } from "@/components/loopback/company-groups";
 import { stepsFor } from "@/lib/groups";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import type { CompanyResponses } from "@/lib/response-times";
-import { companyStats, type CompanyStats } from "@/lib/levels";
+import { COMPANY_MIN, companyStats, type CompanyStats } from "@/lib/levels";
 import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
@@ -267,7 +267,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
   const [companies, setCompanies] = useState<CompanyFeed>({
-    minimum: 3,
+    minimum: COMPANY_MIN,
     companies: [],
     responses: [],
   });
@@ -1960,7 +1960,7 @@ export default function Home() {
                 />
                 {p.isDemo
                   ? "Save this example only in this browser."
-                  : "I approve sharing these details with Loopback contributors. My name is omitted, but details may identify me."}
+                  : "I approve publishing this review. Anyone can see it, with the names of the people in it. My name is left out, but the people I name may recognise me."}
               </label>
               {err}
               {btn("Back", () => {
