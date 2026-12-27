@@ -10,6 +10,8 @@ A candidate says how an interview went. Loopback fills in the tracker form, asks
 4. `POST /api/people` looks each name up and returns up to five LinkedIn profiles.
 5. The form opens filled in. The words go to the entry's private notes. Audio is never stored.
 
+The rating form uses the same model through `POST /api/ratings`: it reads a candidate's private account of an application they own and returns suggested answers from fixed lists (`lib/ratings.ts`). It stores nothing and shares the daily limit for notes.
+
 Star ratings are filled only when the candidate gives a score or a clear verdict on that person.
 
 ## Cost

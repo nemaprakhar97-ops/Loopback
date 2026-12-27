@@ -50,6 +50,12 @@ export default function Privacy() {
           many voice notes and searches your account uses each day.
         </li>
         <li>
+          <b>Rating suggestions (only if you press the button):</b> your account of an interview,
+          with the names of the people in it, is sent to Cloudflare&apos;s AI service to suggest
+          answers. The suggestion is not stored unless you save it, and your words are not used to
+          train AI models.
+        </li>
+        <li>
           <b>Usage counts:</b> which features are used each day, linked to a random browser ID and a
           one-way hash of your account. We don&apos;t use advertising or third-party tracking. Your
           browser&apos;s Do Not Track or Global Privacy Control setting turns this off.
@@ -73,15 +79,16 @@ export default function Privacy() {
           &quot;1 candidate&quot;.
         </li>
         <li>
-          A review is shared only after you preview it and confirm. Reviews are shown without your
-          name or email, but what you write could still identify you, so please check before you
-          share.
+          Ratings are shared only after you preview them and confirm. Others see the company, the
+          role, the people you rated and your answers, without your name, your email or anything you
+          wrote. What you write stays in your private tracker, except the example in a direct
+          report&apos;s manager review, which only the site moderator reads.
         </li>
         <li>
-          A recruiter, interviewer or manager you name in a shared review is shown publicly with
-          that review, from the first one. With few reviews, they may work out who wrote it. We plan
-          to show a person only after several different people have reviewed them, once there are
-          enough reviews. Company-level scores and response times are public.
+          A recruiter, interviewer or manager you rate is shown publicly with those ratings, from
+          the first one. With few ratings, they may work out who gave them. We plan to show a person
+          only after several different people have reviewed them, once there are enough reviews.
+          Company-level scores and response times are public.
         </li>
         <li>
           The site moderator can see shared reviews, reports and feedback to keep the community

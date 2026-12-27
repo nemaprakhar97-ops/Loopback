@@ -2591,7 +2591,7 @@ textarea::placeholder {
 .form-field {
   margin-bottom: 10px;
 }
-.field-label {
+.field-label::first-letter {
   text-transform: capitalize;
 }
 .button:disabled {

@@ -2,13 +2,7 @@ import { env } from "cloudflare:workers";
 import type { ExperienceReview, Interview, Session } from "./types";
 import { identify } from "./auth";
 import { publicResponses, syncResponses } from "./response-sharing";
-import {
-  COMPANY_MIN,
-  NAMED_MIN,
-  companyStats,
-  previewForVisitors,
-  redactNamedPeople,
-} from "./levels";
+import { COMPANY_MIN, NAMED_MIN, companyStats, redactNamedPeople } from "./levels";
 import {
   ApiError,
   enumField,
@@ -182,7 +176,12 @@ function interview(row: StoredRow): Interview {
   };
 }
 function review(row: StoredRow, viewer?: string): ExperienceReview {
-  const data = JSON.parse(row.payload) as ExperienceReview;
+  // Reviews saved before ratings-only sharing may still hold words. They are never sent.
+  const {
+    title: _title,
+    comment: _comment,
+    ...data
+  } = JSON.parse(row.payload) as ExperienceReview & Record<"title" | "comment", string | undefined>;
   return {
     ...data,
     id: row.id,
@@ -193,7 +192,7 @@ function review(row: StoredRow, viewer?: string): ExperienceReview {
     mine: viewer === row.owner_id,
   };
 }
-async function ownedInterview(id: string, owner: string): Promise<Interview> {
+export async function ownedInterview(id: string, owner: string): Promise<Interview> {
   const row = await database()
     .prepare(
       "SELECT id, owner_id, payload, created_at, updated_at FROM interviews WHERE id = ? AND owner_id = ?",
@@ -304,10 +303,9 @@ async function contributed(owner?: string) {
   );
 }
 /**
- * Community reviews. Ratings and meters are open to everyone; signing in unlocks
- * every written review (Prakhar, 2026-12-17). Signed-out visitors get the text
- * of one review per recruiter, agency and company. Named people stay hidden
- * below NAMED_MIN independent reviewers for every reader.
+ * Community reviews: ratings only, open to everyone. What a candidate wrote stays in
+ * their private tracker (Prakhar, 2026-12-27). Named people stay hidden below NAMED_MIN
+ * independent reviewers for every reader.
  */
 export async function listReviews(request: Request): Promise<Response> {
   const viewer = (await session(request)).userId;
@@ -321,9 +319,7 @@ export async function listReviews(request: Request): Promise<Response> {
     result.results.map((row) => ({ owner: row.owner_id, review: review(row, viewer) })),
     viewer,
   ).slice(0, 300);
-  if (!viewer)
-    return json({ unlocked: false, namedMinimum: NAMED_MIN, reviews: previewForVisitors(reviews) });
-  return json({ unlocked: true, namedMinimum: NAMED_MIN, reviews });
+  return json({ unlocked: Boolean(viewer), namedMinimum: NAMED_MIN, reviews });
 }
 
 /** Company-level hiring scores and response times. Public, so a visitor gets value before contributing. */
@@ -576,7 +572,12 @@ export async function managers(request: Request) {
             if (hit) flagged.add(group[i].id);
           });
     }
+    // The example is for the author and the moderator. Readers get the ratings only.
     const shared = (r: (typeof rows)[number]) => ({ ...JSON.parse(r.payload), id: r.id });
+    const ratings = (r: (typeof rows)[number]) => {
+      const { note: _note, ...rest } = shared(r);
+      return rest;
+    };
     return json({
       unlocked,
       reviews: !unlocked
@@ -587,7 +588,7 @@ export async function managers(request: Request) {
                 (r.status === "approved" || r.status === "flagged") &&
                 (counts.get(r.profile) || 0) >= NAMED_MIN,
             )
-            .map(shared),
+            .map(ratings),
       mine: rows
         .filter((r) => r.owner === who.userId)
         .map((r) => ({ ...shared(r), status: r.status })),

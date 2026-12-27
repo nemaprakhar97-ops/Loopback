@@ -1,8 +1,14 @@
+/** Answer to a yes/no question. Empty when not sure or not asked. Yes is the good answer. */
+export type Answer = "" | "Yes" | "No";
 export interface Interviewer {
   name: string;
   rating: number;
   conduct: string;
   balance: string;
+  /** Answers to the questions in lib/ratings.ts. */
+  prepared?: Answer;
+  relevant?: Answer;
+  engaged?: Answer;
   /** Private: never part of a shared review. */
   linkedinUrl?: string;
 }
@@ -46,6 +52,7 @@ export const BALANCE = [
   "Late hours expected",
   "Weekend work expected",
   "Unclear answer",
+  "Seemed poor",
 ] as const;
 export const KINDS = [
   "Interview",
@@ -133,16 +140,16 @@ export interface ExperienceReview {
     | "Unclear"
     | "Requested, no reply";
   outcome: Stage;
-  title: string;
-  comment: string;
+  /** Answers to the questions in lib/ratings.ts. */
+  informed?: Answer;
+  schedule?: Answer;
+  followup?: Answer;
   isDemo: boolean;
   evidence: "Self-reported";
   createdAt: string;
   mine?: boolean;
   /** Set when a named person in this review is hidden until enough independent reviews exist. */
   namesHidden?: boolean;
-  /** Set for signed-out visitors: the written review is withheld until they sign in. */
-  locked?: boolean;
 }
 export interface Session {
   signedIn: boolean;

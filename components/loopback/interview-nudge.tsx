@@ -23,7 +23,7 @@ export default function InterviewNudge({
   last: boolean;
   /** Saves privately. Rejects when it could not be saved. */
   save: (changes: NudgeChanges) => Promise<Interview>;
-  onReview: (process: Interview, story: string) => void;
+  onReview: (process: Interview) => void;
   onNext: () => void;
   onVoice: () => void;
   onLater: () => void;
@@ -43,7 +43,7 @@ export default function InterviewNudge({
     setError("");
     try {
       const saved = changes ? await save(changes) : process;
-      if (review) onReview(saved, story.trim());
+      if (review) onReview(saved);
       else onNext();
     } catch (e) {
       setError((e as Error).message);
@@ -62,7 +62,7 @@ export default function InterviewNudge({
       {recorded ? (
         <>
           <p>
-            You saved who interviewed you. Share a review so the next candidate knows what to
+            You saved who interviewed you. Share your ratings so the next candidate knows what to
             expect.
           </p>
           <RoundSummary privateView rounds={process.rounds || []} />
@@ -140,7 +140,7 @@ export default function InterviewNudge({
       )}
       <div className="nudge-main">
         <button className="button primary" disabled={busy}>
-          {changes ? "Save and write review" : "Write a review"}
+          {changes ? "Save and rate" : "Rate this process"}
         </button>
         {changes ? (
           <button
@@ -168,7 +168,7 @@ export default function InterviewNudge({
         </button>
       </div>
       <p className="nudge-privacy">
-        Answers stay in your private tracker. You see a preview before anything is shared.
+        Your words always stay private. Only ratings can be shared, after you check a preview.
       </p>
     </form>
   );

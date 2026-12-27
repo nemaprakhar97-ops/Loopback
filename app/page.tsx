@@ -39,6 +39,8 @@ import {
   type Interview,
   type Session,
   type Stage,
+  type Answer,
+  type Round,
 } from "@/lib/types";
 import {
   CSV_FIELDS,
@@ -61,6 +63,8 @@ import Directory from "@/components/loopback/directory";
 import FixStep from "@/components/loopback/fix-step";
 import OwnContacts from "@/components/loopback/own-contacts";
 import OwnWaits from "@/components/loopback/own-waits";
+import { HrRatings, InterviewerRatings } from "@/components/loopback/review-ratings";
+import { HR_QUESTIONS, applyToRounds, hrScore, withScores, type Suggestion } from "@/lib/ratings";
 import CheckIns from "@/components/loopback/checkins";
 import ResponseSharing from "@/components/loopback/response-sharing";
 import EmailImport from "@/components/loopback/email-import";
@@ -73,7 +77,7 @@ import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
 import VoiceNote, { VoiceFilled } from "@/components/loopback/voice-note";
-import { applyDetails, likelyEntries, type VoiceDetails } from "@/lib/voice";
+import { MAX_TRANSCRIPT, applyDetails, likelyEntries, type VoiceDetails } from "@/lib/voice";
 import InterviewNudge from "@/components/loopback/interview-nudge";
 import { askLater, interviewsToReview, type NudgeMemory } from "@/lib/nudge";
 import Founder from "@/components/loopback/founder";
@@ -97,8 +101,9 @@ type Draft = {
   onTime: "yes" | "no" | "not-applicable" | "";
   closure: "yes" | "no" | "ongoing";
   feedback: ExperienceReview["feedback"];
-  title: string;
-  comment: string;
+  informed?: Answer;
+  schedule?: Answer;
+  followup?: Answer;
   period: string;
 };
 type CompanyFeed = {
@@ -330,14 +335,17 @@ export default function Home() {
     process: Interview;
     existing?: ExperienceReview;
   } | null>(null);
+  // The candidate's own words and interviewer answers while rating. The words stay private.
+  const [account, setAccount] = useState("");
+  const [reviewRounds, setReviewRounds] = useState<Round[]>([]);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggested, setSuggested] = useState("");
   const [draft, setDraft] = useState<Draft>({
     rating: 0,
     promised: "yes",
     onTime: "yes",
     closure: "ongoing",
     feedback: "None",
-    title: "",
-    comment: "",
     period: dateAt().slice(0, 7),
   });
   const [reviewStep, setReviewStep] = useState<"write" | "preview">("write");
@@ -754,9 +762,16 @@ export default function Home() {
       setBusy(false);
     }
   }
-  function startReview(process: Interview, existing?: ExperienceReview, story = "") {
+  function startReview(process: Interview, existing?: ExperienceReview) {
     const found = existing || allReviews.find((r) => r.processId === process.id && r.mine);
-    includeRounds(false);
+    const rounds = process.rounds || [];
+    // Interviewers are included by default when named: the preview shows exactly what is shared.
+    includeRounds(
+      found ? !!found.rounds?.length : rounds.some((r) => r.people.some((m) => m.name.trim())),
+    );
+    setReviewRounds(rounds);
+    setAccount(process.notes);
+    setSuggested("");
     setReviewing({ process, existing: found });
     setChooseReview(false);
     setSelectedId(null);
@@ -772,8 +787,9 @@ export default function Home() {
             onTime: found.onTime,
             closure: found.closure,
             feedback: found.feedback,
-            title: found.title,
-            comment: found.comment,
+            informed: found.informed,
+            schedule: found.schedule,
+            followup: found.followup,
             period: found.period,
           }
         : {
@@ -801,21 +817,45 @@ export default function Home() {
                         : process.quality === "Did not reflect the discussion"
                           ? "Disputed"
                           : "None",
-            title: "",
-            comment: story,
             period: (process.lastContact || process.appliedDate || dateAt()).slice(0, 7),
           },
     );
   }
+  const overall = draft.rating || hrScore(draft);
+  /** Asks the server to turn the private account into answers. The candidate checks them. */
+  async function suggest() {
+    if (!reviewing) return;
+    setSuggesting(true);
+    setFormError("");
+    setSuggested("");
+    try {
+      const { suggestion } = await api<{ suggestion: Suggestion }>("/api/ratings", {
+        method: "POST",
+        body: JSON.stringify({
+          processId: reviewing.process.id,
+          text: account.trim().slice(0, MAX_TRANSCRIPT),
+        }),
+      });
+      const { hr, people } = suggestion;
+      setDraft((d) => ({
+        ...d,
+        ...(Object.fromEntries(Object.entries(hr).filter(([, v]) => v)) as Partial<Draft>),
+        ...(hr.promised === "no" ? { onTime: "not-applicable" as const } : {}),
+      }));
+      setReviewRounds((rounds) => applyToRounds(rounds, people));
+      setSuggested("Ratings filled in from your words. Check each one before you continue.");
+    } catch (error) {
+      // Shown next to the button: the form's own error line is far below on a phone.
+      setSuggested((error as Error).message);
+    } finally {
+      setSuggesting(false);
+    }
+  }
   function previewReview(e: FormEvent) {
     e.preventDefault();
     setFormError("");
-    if (!draft.rating) {
-      setFormError("Choose a communication rating before continuing.");
-      return;
-    }
-    if (draft.comment.trim().length < 20) {
-      setFormError("Describe your experience in at least 20 characters.");
+    if (!overall) {
+      setFormError("Answer at least two questions about HR, or choose an overall rating.");
       return;
     }
     setReviewStep("preview");
@@ -825,11 +865,13 @@ export default function Home() {
     setBusy(true);
     setFormError("");
     try {
-      const p = reviewing.process;
+      let p = reviewing.process;
+      const rounds = withScores(reviewRounds);
       if (p.isDemo) {
         const story: ExperienceReview = {
           ...draft,
-          rounds: shareRounds ? p.rounds : [],
+          rating: overall,
+          rounds: shareRounds ? rounds : [],
           id: reviewing.existing?.id || `demo-review-${crypto.randomUUID()}`,
           processId: p.id,
           company: p.company,
@@ -849,17 +891,26 @@ export default function Home() {
         persistExampleReviews([story, ...exampleReviews.filter((r) => r.id !== story.id)]);
         notify("Example review saved in this browser. It remains clearly marked as fictional.");
       } else {
-        const { review } = await api<{ review: ExperienceReview }>(
+        // The words and the interviewer answers are kept in the private entry first.
+        if (account !== p.notes || JSON.stringify(rounds) !== JSON.stringify(p.rounds || [])) {
+          const { process } = await api<{ process: Interview }>(`/api/processes/${p.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ notes: account, rounds }),
+          });
+          p = process;
+          setProcesses((prev) => prev.map((x) => (x.id === process.id ? process : x)));
+        }
+        await api<{ review: ExperienceReview }>(
           reviewing.existing ? `/api/reviews/${reviewing.existing.id}` : "/api/reviews",
           {
             method: reviewing.existing ? "PATCH" : "POST",
-            body: JSON.stringify({ ...draft, shareRounds, processId: p.id }),
+            body: JSON.stringify({ ...draft, rating: overall, shareRounds, processId: p.id }),
           },
         );
         if (!reviewing.existing) track("recruiter_shared");
         setReviewedIds((prev) => [...prev, p.id]);
         await reloadFeed();
-        notify("Review shared. Thank you for helping other candidates.");
+        notify("Ratings shared. Thank you for helping other candidates.");
       }
       setReviewing(null);
       navigate("community");
@@ -1048,42 +1099,13 @@ export default function Home() {
         </a>
       )}
       <span className="sample-pill">{r.isDemo ? "Fictional example" : "Self-reported"}</span>
-      {r.locked ? (
-        <div className="locked8">
-          {/* Placeholder only: the server does not send a locked review's text. */}
-          <div className="locked8-blur" aria-hidden="true">
-            <h3 className="review-title">What this candidate went through</h3>
-            <p className="review-comment">
-              The written experience, the timeline of replies and the feedback this candidate got
-              are shown to signed-in members. Signing up is free and takes one click with Google.
-            </p>
-          </div>
-          <div className="locked8-cta">
-            <b>Sign up free to read this review</b>
-            <a
-              className="button primary"
-              href={
-                "/signin?return_to=" +
-                encodeURIComponent("/" + (typeof location === "undefined" ? "" : location.hash))
-              }
-              target="_top"
-            >
-              Sign up with Google
-            </a>
-          </div>
-        </div>
-      ) : (
-        <>
-          <h3 className="review-title">{r.title}</h3>
-          <p className="review-comment">{r.comment}</p>
-        </>
-      )}
-      {!r.locked && (
+      {
         <div className="fact-grid">
           {[
+            ...HR_QUESTIONS.filter((q) => r[q.id]).map((q) => [q.label, r[q.id]]),
             ["Update promised", r.promised],
             ["On time", r.promised === "no" ? "N/A" : r.onTime],
-            ["Closure", r.closure],
+            ["Told the decision", r.closure],
             ["Feedback", r.feedback],
             ["Stage", r.outcome],
           ].map(([k, v]) => (
@@ -1093,9 +1115,9 @@ export default function Home() {
             </div>
           ))}
         </div>
-      )}
-      {!r.locked && !!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
-      {!preview && !r.locked && (
+      }
+      {!!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
+      {!preview && (
         <div className="actions">
           {r.mine ? (
             <>
@@ -1105,7 +1127,12 @@ export default function Home() {
               })}
               {btn("Remove", () => {
                 setProfile(null);
-                setDeleteTarget({ kind: "review", id: r.id, demo: r.isDemo, title: r.title });
+                setDeleteTarget({
+                  kind: "review",
+                  id: r.id,
+                  demo: r.isDemo,
+                  title: `your ${r.company} ratings`,
+                });
               })}
             </>
           ) : (
@@ -1569,7 +1596,7 @@ export default function Home() {
                   ],
                   [
                     "Share on your terms",
-                    "Preview a first-hand review. Rate communication separately from the hiring outcome and describe how useful the feedback was.",
+                    "Rate a process you went through. Communication is rated separately from the hiring outcome, and your own words stay private.",
                   ],
                   [
                     "Test the idea",
@@ -1676,9 +1703,9 @@ export default function Home() {
               notify("Saved to your private tracker.");
               return process;
             }}
-            onReview={(process, story) => {
+            onReview={(process) => {
               setNudges(null);
-              startReview(process, undefined, story);
+              startReview(process);
             }}
             onNext={nextNudge}
             onVoice={() => {
@@ -1833,99 +1860,64 @@ export default function Home() {
       {p && (
         <Modal
           key={reviewStep}
-          title={reviewStep === "write" ? "Review communication" : "Review preview"}
-          subtitle={p.company + " · " + (p.isDemo ? "Example only" : "Shared with contributors")}
+          title={reviewStep === "write" ? "Rate this process" : "What others will see"}
+          subtitle={p.company + " · " + (p.isDemo ? "Example only" : "Only ratings are shared")}
           onClose={() => setReviewing(null)}
         >
           {reviewStep === "write" ? (
             <form onSubmit={previewReview}>
-              <div className="form-grid">
-                {Object.entries({
-                  rating: ["", "1", "2", "3", "4", "5"],
-                  promised: ["", "yes", "no"],
-                  onTime: ["", "yes", "no", "not-applicable"],
-                  closure: ["ongoing", "yes", "no"],
-                  feedback: [
-                    "None",
-                    "Generic",
-                    "Actionable",
-                    "Not requested",
-                    "Disputed",
-                    "Unclear",
-                    "Requested, no reply",
-                  ],
-                }).map(([k, values], i) =>
-                  k === "onTime" && draft.promised === "no" ? null : (
-                    <Field
-                      key={k}
-                      label={
-                        [
-                          "HR communication (5 is best)",
-                          "Update promised?",
-                          "On time?",
-                          "Decision communicated?",
-                          "Feedback received",
-                        ][i]
-                      }
-                    >
-                      <select
-                        required
-                        className="input"
-                        value={draft[k as keyof Draft] || ""}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            [k]: k === "rating" ? Number(e.target.value) : e.target.value,
-                            ...(k === "promised" && e.target.value === "no"
-                              ? { onTime: "not-applicable" as const }
-                              : {}),
-                          })
-                        }
-                      >
-                        {options(values)}
-                      </select>
-                    </Field>
-                  ),
-                )}
-                {!!p.rounds?.length && (
-                  <Field full label="Interviewers">
-                    <label className="privacy-note">
-                      <input
-                        type="checkbox"
-                        checked={shareRounds}
-                        onChange={(e) => includeRounds(e.target.checked)}
-                      />{" "}
-                      Include interviewer names, ratings, conduct, hours discussed, round outcomes
-                      and feedback. Leave off for an HR-only review.
-                    </label>
-                    {!!reviewing?.existing?.rounds?.length && (
-                      <p>Leaving this off removes previously shared rounds.</p>
-                    )}
-                  </Field>
-                )}
-                <Field label="Headline" full>
-                  <input
-                    required
-                    minLength={5}
-                    maxLength={120}
-                    className="input"
-                    value={draft.title}
-                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                  />
-                </Field>
-                <Field full label="What happened?">
-                  <textarea
-                    className="textarea"
-                    required
-                    minLength={20}
-                    maxLength={2000}
-                    value={draft.comment}
-                    onChange={(e) => setDraft({ ...draft, comment: e.target.value })}
-                  />
-                </Field>
-              </div>
+              <Field full label="What happened? (private, only you can read this)">
+                <textarea
+                  className="textarea"
+                  maxLength={10000}
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                />
+              </Field>
+              {!p.isDemo && (
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={suggesting || account.trim().length < 15}
+                    onClick={() => void suggest()}
+                  >
+                    {suggesting ? "Working out ratings…" : "Work out ratings from this"}
+                  </button>
+                </div>
+              )}
+              <p role="status">
+                {suggested ||
+                  "Others see only the ratings below, never your words. Your words are read once to suggest ratings if you press the button, and saved in this entry's private notes."}
+              </p>
+              <h3>{p.coordinator ? `HR: ${p.coordinator}` : "HR and recruiter"}</h3>
+              <HrRatings
+                value={draft}
+                onChange={(changes) => setDraft((d) => ({ ...d, ...changes }) as Draft)}
+              />
+              {!!reviewRounds.length && (
+                <>
+                  <h3>Interviewers</h3>
+                  <label className="privacy-note">
+                    <input
+                      type="checkbox"
+                      checked={shareRounds}
+                      onChange={(e) => includeRounds(e.target.checked)}
+                    />{" "}
+                    Share interviewer names and ratings too. Leave off to rate HR only.
+                  </label>
+                  {!!reviewing?.existing?.rounds?.length && !shareRounds && (
+                    <p>Leaving this off removes the interviewer ratings you shared before.</p>
+                  )}
+                  {shareRounds && (
+                    <InterviewerRatings rounds={reviewRounds} onChange={setReviewRounds} />
+                  )}
+                </>
+              )}
               {err}
-              <button className="button primary">Preview review</button>
+              <button className="button primary" disabled={suggesting}>
+                Preview
+              </button>
             </form>
           ) : (
             <>
@@ -1936,7 +1928,8 @@ export default function Home() {
                   promised: draft.promised || "no",
                   onTime:
                     draft.promised === "no" ? "not-applicable" : draft.onTime || "not-applicable",
-                  rounds: shareRounds ? p.rounds : [],
+                  rating: overall,
+                  rounds: shareRounds ? withScores(reviewRounds) : [],
                   company: p.company,
                   coordinator: p.coordinator,
                   linkedinUrl: p.linkedinUrl,
@@ -1960,7 +1953,7 @@ export default function Home() {
                 />
                 {p.isDemo
                   ? "Save this example only in this browser."
-                  : "I approve publishing this review. Anyone can see it, with the names of the people in it. My name is left out, but the people I name may recognise me."}
+                  : "I approve publishing these ratings. Anyone can see them, with the names of the people in them. My name and my words are left out, but the people I rate may work out that it was me."}
               </label>
               {err}
               {btn("Back", () => {
@@ -1972,7 +1965,7 @@ export default function Home() {
                 className="button primary"
                 onClick={publishReview}
               >
-                {p.isDemo ? "Save example" : "Publish review"}
+                {p.isDemo ? "Save example" : "Publish ratings"}
               </button>
             </>
           )}
@@ -1982,7 +1975,7 @@ export default function Home() {
         <Modal wide title={profile.title} onClose={() => setProfile(null)}>
           {profileReviews.map((r) => card(r))}
           {!profileReviews.length && (
-            <div className="access-note">No written reviews to show here yet.</div>
+            <div className="access-note">No ratings to show here yet.</div>
           )}
         </Modal>
       )}

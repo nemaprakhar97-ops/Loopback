@@ -15,6 +15,7 @@ for (const [input, output] of [
   ["lib/backend/validation.ts", "backend/validation.mjs"],
   ["lib/auth.ts", "auth.mjs"],
   ["lib/levels.ts", "levels.mjs"],
+  ["lib/ratings.ts", "ratings.mjs"],
   ["lib/server.ts", "server.mjs"],
   ["lib/email-import.ts", "email-import.mjs"],
   ["lib/imports.ts", "imports.mjs"],
@@ -244,8 +245,10 @@ const reviewDraft = {
   onTime: "yes",
   closure: "ongoing",
   feedback: "Generic",
-  title: "A synthetic communication experience",
-  comment: "Specific synthetic feedback for testing the public snapshot.",
+  informed: "Yes",
+  followup: "No",
+  title: "PRIVATE-HEADLINE-MARKER",
+  comment: "PRIVATE-COMMENT-MARKER, words an old page might still send.",
   period: "December 2026",
   company: "FORGED-COMPANY",
   evidence: "Verified",
@@ -278,21 +281,25 @@ for (const [actor, expected] of [
   assert.deepEqual(own.reviewed, expected);
   checks++;
 }
-// Signing in unlocks every written review; contributing is no longer required.
-// Signed-out visitors get ratings for everything and the text of one review per profile.
+// Ratings are open to everyone. What the candidate wrote reaches nobody, stored or sent.
+assert.equal(
+  sqlite.prepare("SELECT COUNT(*) n FROM reviews WHERE payload LIKE '%PRIVATE-%'").get().n,
+  0,
+);
+checks++;
 {
   const visitor = await call("listReviews", request("/api/reviews", "GET", undefined, null));
   assert.equal(visitor.unlocked, false);
   assert.equal(visitor.reviews.length, 1);
   assert.equal(visitor.reviews[0].mine, false);
   assert.equal(visitor.reviews[0].processId, "");
-  assert.ok(!visitor.reviews[0].locked);
+  assert.equal(visitor.reviews[0].informed, "Yes");
+  assert.equal(visitor.reviews[0].followup, "No");
   for (const actor of ["b", "mod"]) {
     const member = await call("listReviews", request("/api/reviews", "GET", undefined, actor));
     assert.equal(member.unlocked, true);
     assert.equal(member.reviews.length, 1);
-    assert.ok(!member.reviews[0].locked);
-    assert.equal(member.reviews[0].comment, visitor.reviews[0].comment);
+    assert.deepEqual(member.reviews[0], visitor.reviews[0]);
   }
   checks += 13;
 }
@@ -317,6 +324,8 @@ publicResult.reviews = publicResult.reviews.filter((x) => !x.mine);
 const publicText = JSON.stringify(publicResult);
 for (const marker of [
   "PRIVATE-NOTE-MARKER",
+  "PRIVATE-HEADLINE-MARKER",
+  "PRIVATE-COMMENT-MARKER",
   "PRIVATE-TIMELINE-MARKER",
   "synthetic-user-a",
   "a@example.test",
@@ -352,12 +361,7 @@ assert.equal(snapshot.reviews.filter((x) => x.mine)[0].coordinator, entry.coordi
 checks++;
 await call(
   "updateReview",
-  request(
-    `/api/reviews/${review.id}`,
-    "PATCH",
-    { comment: "A deliberately edited synthetic public experience." },
-    "b",
-  ),
+  request(`/api/reviews/${review.id}`, "PATCH", { informed: "No" }, "b"),
   review.id,
   404,
 );
@@ -370,7 +374,7 @@ await call(
 await call(
   "updateReview",
   request(`/api/reviews/${review.id}`, "PATCH", {
-    comment: "A deliberately edited synthetic public experience.",
+    informed: "No",
   }),
   review.id,
 );
@@ -378,18 +382,24 @@ const refreshed = await call("listReviews", request("/api/reviews"));
 assert.equal(refreshed.reviews.filter((x) => x.mine)[0].coordinator, "New private coordinator");
 checks++;
 
-// A second review of the same company and recruiter: visitors see its ratings, not its text.
+// A review saved before ratings-only sharing keeps its words out of every feed.
 {
+  sqlite
+    .prepare(
+      "UPDATE reviews SET payload = json_set(payload, '$.title', 'PRIVATE-OLD-TITLE', '$.comment', 'PRIVATE-OLD-WORDS') WHERE id = ?",
+    )
+    .run(review.id);
+  for (const actor of [null, "a", "b", "mod"]) {
+    const feed = JSON.stringify(
+      await call("listReviews", request("/api/reviews", "GET", undefined, actor)),
+    );
+    assert.ok(!feed.includes("PRIVATE-OLD"), `Old words reached ${actor}`);
+    checks++;
+  }
   const visitor = await call("listReviews", request("/api/reviews", "GET", undefined, null));
   assert.equal(visitor.reviews.length, 2);
-  const [newest, older] = visitor.reviews;
-  assert.ok(!newest.locked);
-  assert.ok(newest.comment.length > 0);
-  assert.equal(older.locked, true);
-  assert.equal(older.title, "");
-  assert.equal(older.comment, "");
-  assert.equal(typeof older.rating, "number");
-  assert.equal(older.closure, reviewDraft.closure);
+  assert.ok(visitor.reviews.every((r) => r.rating === reviewDraft.rating));
+  assert.ok(visitor.reviews.every((r) => r.closure === reviewDraft.closure));
   // Visitors see who a review is about, never who wrote it.
   assert.ok(visitor.reviews.every((r) => r.coordinator !== "" && !r.namesHidden));
   const visitorText = JSON.stringify(visitor);
@@ -499,6 +509,10 @@ assert.equal((await m("a")).mine.length, 1);
 // An approved manager review is a genuine contribution, so it unlocks manager reviews too.
 assert.equal((await m("a")).unlocked, true);
 assert.equal((await m("a")).reviews.length, 5);
+// The written example is for its author and the moderator only.
+assert.ok((await m("a")).reviews.every((r) => !("note" in r)));
+assert.equal((await m("a")).mine[0].note, entryM.note);
+checks += 2;
 checks += 2;
 const contributor = await call(
   "createProcess",
@@ -1604,6 +1618,103 @@ if (process.argv.includes("--load")) {
   await run("extract", said("voice", { today: "2020-01-01" }), 400);
   answer = () => ({ response: "not json" });
   await run("extract", said("voice"), 502);
+
+  // Rating suggestions: own entries only, listed choices only, nothing stored.
+  const { process: rated } = await call(
+    "createProcess",
+    request(
+      "/api/processes",
+      "POST",
+      {
+        ...entry,
+        rounds: [
+          {
+            kind: "Hiring manager",
+            result: "No response",
+            feedback: "Not provided",
+            minutes: 0,
+            people: [
+              {
+                name: "Synthetic Manager",
+                rating: 0,
+                conduct: "Not recorded",
+                balance: "Not discussed",
+              },
+            ],
+          },
+        ],
+      },
+      "rater",
+    ),
+    undefined,
+    201,
+  );
+  const suggest = (identity, change = {}) =>
+    request(
+      "/api/ratings",
+      "POST",
+      {
+        processId: rated.id,
+        text: "PRIVATE-ACCOUNT-MARKER he asked irrelevant things.",
+        ...change,
+      },
+      identity,
+    );
+  answer = () => ({
+    response: {
+      hr: { informed: "Yes", closure: "maybe", rating: 7 },
+      people: [
+        { id: "0.0", relevant: "No", conduct: "Dismissive", balance: "Seemed poor" },
+        { id: "4.2", relevant: "No" },
+      ],
+    },
+  });
+  await run("suggestRatings", suggest(null), 401);
+  await run("suggestRatings", suggest("voice"), 404);
+  await run("suggestRatings", suggest("rater", { text: "short" }), 400);
+  const { suggestion } = await run("suggestRatings", suggest("rater"), 200);
+  assert.equal(suggestion.hr.informed, "Yes");
+  assert.equal(suggestion.hr.closure, "");
+  assert.equal(suggestion.hr.rating, 0);
+  assert.deepEqual(Object.keys(suggestion.people), ["0.0"]);
+  assert.equal(suggestion.people["0.0"].relevant, "No");
+  assert.equal(
+    sqlite
+      .prepare("SELECT COUNT(*) n FROM interviews WHERE payload LIKE '%PRIVATE-ACCOUNT-MARKER%'")
+      .get().n,
+    0,
+  );
+  checks += 6;
+  // Once shared, an interviewer's answers are public and the private notes are not.
+  const answered = rated.rounds.map((r) => ({
+    ...r,
+    people: r.people.map((p) => ({ ...p, relevant: "No", engaged: "No", rating: 1 })),
+  }));
+  await call(
+    "updateProcess",
+    request("/api/processes", "PATCH", { rounds: answered }, "rater"),
+    rated.id,
+  );
+  await call(
+    "createReview",
+    request(
+      "/api/reviews",
+      "POST",
+      { ...reviewDraft, processId: rated.id, shareRounds: true },
+      "rater",
+    ),
+    undefined,
+    201,
+  );
+  const open = await call("listReviews", request("/api/reviews", "GET", undefined, null));
+  const met = open.reviews
+    .flatMap((r) => r.rounds)
+    .flatMap((r) => r.people)
+    .find((p) => p.name === "Synthetic Manager");
+  assert.equal(met.relevant, "No");
+  assert.equal(met.engaged, "No");
+  assert.ok(!JSON.stringify(open).includes("PRIVATE-"));
+  checks += 3;
 
   // Limits are per person: one heavy user can't lock out another.
   answer = () => ({ response: {} });

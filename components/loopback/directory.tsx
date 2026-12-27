@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ArrowLeft, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ExperienceReview as Review } from "@/lib/types";
 import { NAMED_MIN, type CompanyStats } from "@/lib/levels";
@@ -11,6 +11,7 @@ import {
   type RecruiterProfile,
   type Sentiment,
 } from "@/lib/recruiters";
+import { PERSON_QUESTIONS, type PersonQuestion } from "@/lib/ratings";
 import { responseKey, type CompanyResponses } from "@/lib/response-times";
 import ResponseBars from "./response-bars";
 
@@ -22,6 +23,7 @@ type Item = {
   scores: number[];
   conduct: string[];
   hours: string[];
+  answers: Record<PersonQuestion, boolean[]>;
 };
 const norm = (s: string) => s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 const plural = (n: number, one: string, many = one + "s") => n + " " + (n === 1 ? one : many);
@@ -49,12 +51,14 @@ function interviewers(data: Review[]) {
           scores: [],
           conduct: [],
           hours: [],
+          answers: { prepared: [], relevant: [], engaged: [] },
         };
         if (item.reviews.some((x) => x.id === r.id)) continue;
         item.reviews.push(r);
         if (p.rating) item.scores.push(p.rating);
         if (p.conduct && p.conduct !== "Not recorded") item.conduct.push(p.conduct);
         if (p.balance && p.balance !== "Not discussed") item.hours.push(p.balance);
+        for (const q of PERSON_QUESTIONS) if (p[q.id]) item.answers[q.id].push(p[q.id] === "Yes");
         map.set(key, item);
       }
   return [...map.entries()];
@@ -181,7 +185,7 @@ function RecruiterCard({ p, demo }: { p: RecruiterProfile; demo: boolean }) {
         ))}
       </div>
       <a className="button secondary" href={href} onClick={() => track(p.kind, demo)}>
-        Read candidate reviews
+        See all ratings
       </a>
     </article>
   );
@@ -234,7 +238,7 @@ function RecruiterDetail({
       <h1 className="page-heading">{p.name}</h1>
       <p className="detail8-sub">
         {p.context} · {plural(n, "candidate review")}
-        {n < 5 ? " · Small sample, read the reviews before drawing conclusions" : ""}
+        {n < 5 ? " · Small sample, so be careful drawing conclusions" : ""}
       </p>
       <section className="detail8-summary" aria-label="Summary">
         <Score sentiment={p.sentiment} large />
@@ -246,7 +250,8 @@ function RecruiterDetail({
       </section>
       <p className="detail8-note">
         4–5 stars count as positive, 3 as mixed and 1–2 as negative. Each meter counts only the
-        reviews where its question applied. Reviews are self-reported and anonymous to readers.
+        reviews where its question applied. Ratings are self-reported and anonymous to readers. What
+        candidates wrote stays private.
       </p>
       {people.length > 0 && (
         <section className="detail8-people">
@@ -260,15 +265,7 @@ function RecruiterDetail({
           </div>
         </section>
       )}
-      <h2 className="detail8-h2">What candidates said</h2>
-      {p.reviews.some((r) => r.locked) && (
-        <div className="access-note">
-          You can read one review here. Sign up free to read all {n}.{" "}
-          <a href={"/signin?return_to=" + encodeURIComponent("/" + location.hash)} target="_top">
-            Sign up with Google
-          </a>
-        </div>
-      )}
+      <h2 className="detail8-h2">Each candidate&apos;s ratings</h2>
       {p.reviews.map((r) => renderReview(r))}
     </div>
   );
@@ -341,7 +338,7 @@ function Companies({
                   {rateMeter("Updates on time", stats.onTimeRate)}
                   {rateMeter("Feedback given", stats.feedbackRate)}
                   <button className="button secondary" onClick={() => openCompany(stats.company)}>
-                    Read candidate reviews
+                    See all ratings
                   </button>
                 </>
               )}
@@ -416,6 +413,9 @@ function Interviewers({
                 "Respectful",
                 p.conduct.map((c) => c === "Respectful"),
               )}
+              {PERSON_QUESTIONS.map((q) => (
+                <Fragment key={q.id}>{meter(q.label, p.answers[q.id])}</Fragment>
+              ))}
               {meter(
                 "Clear or flexible hours",
                 p.hours.map((c) => ["Clear boundaries", "Flexible hours"].includes(c)),
@@ -425,7 +425,7 @@ function Interviewers({
                 p.scores.map((n) => n >= 4),
               )}
               <button className="button secondary" onClick={show}>
-                Read candidate reviews
+                See all ratings
               </button>
             </article>
           );
@@ -596,7 +596,7 @@ export default function Directory({
             {type === "Individual" &&
               hiddenCount > 0 &&
               ` ${plural(hiddenCount, "review counts", "reviews count")} towards the company until then.`}{" "}
-            Open a name to read what candidates said.
+            Open a name to see every rating.
           </p>
           {own?.(q, type)}
           {own && <h2 className="own8-next">From all candidates</h2>}

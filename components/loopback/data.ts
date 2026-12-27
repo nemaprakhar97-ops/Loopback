@@ -1,4 +1,4 @@
-import type { ExperienceReview, Interview } from "@/lib/types";
+import type { Answer, ExperienceReview, Interview } from "@/lib/types";
 import { companyResponses, type CompanyResponses } from "@/lib/response-times";
 
 export function dateAt(offset = 0) {
@@ -144,10 +144,10 @@ export function makeExampleReviews(): ExperienceReview[] {
   const definitions = [
     {
       index: 5,
+      informed: "Yes",
+      schedule: "Yes",
+      followup: "Yes",
       rating: 5,
-      title: "A clear answer, even though it was a no",
-      comment:
-        "Neha called a day after the final round. She said my market sizing was fine but I’d missed the distributor margins. That was useful for the next case I worked on.",
       promised: "yes",
       onTime: "yes",
       closure: "yes",
@@ -155,10 +155,10 @@ export function makeExampleReviews(): ExperienceReview[] {
     },
     {
       index: 0,
+      informed: "Yes",
+      schedule: "No",
+      followup: "No",
       rating: 2,
-      title: "Still waiting after the promised update",
-      comment:
-        "Kavya said I’d hear back by Friday after the second round. I sent one WhatsApp message on Monday. It’s Tuesday now and I’m still waiting for a revised date.",
       promised: "yes",
       onTime: "no",
       closure: "ongoing",
@@ -166,10 +166,10 @@ export function makeExampleReviews(): ExperienceReview[] {
     },
     {
       index: 4,
+      informed: "Yes",
+      schedule: "Yes",
+      followup: "Yes",
       rating: 4,
-      title: "Thoughtful coordination from start to finish",
-      comment:
-        "I had to travel from Noida to Gurugram for the final round. Arjun told me the evening before that the panel had moved it online, which saved me a trip. He also explained the variable pay over a call.",
       promised: "yes",
       onTime: "yes",
       closure: "yes",
@@ -177,10 +177,9 @@ export function makeExampleReviews(): ExperienceReview[] {
     },
     {
       index: 1,
+      informed: "Yes",
+      followup: "Yes",
       rating: 4,
-      title: "A useful brief and realistic expectations",
-      comment:
-        "I got the case on Thursday evening. Rohan confirmed I could submit on Monday because I was working on Friday. He acknowledged the deck and said the panel would review it on Wednesday.",
       promised: "yes",
       onTime: "yes",
       closure: "ongoing",
@@ -204,9 +203,10 @@ export function makeExampleReviews(): ExperienceReview[] {
       onTime: definition.onTime as ExperienceReview["onTime"],
       closure: definition.closure as ExperienceReview["closure"],
       feedback: definition.feedback as ExperienceReview["feedback"],
+      informed: definition.informed as Answer,
+      schedule: definition.schedule as Answer | undefined,
+      followup: definition.followup as Answer,
       outcome: interview.stage,
-      title: definition.title,
-      comment: definition.comment,
       isDemo: true,
       evidence: "Self-reported",
       createdAt: new Date(Date.now() - i * 86400000 * 3).toISOString(),
@@ -219,7 +219,15 @@ export function makeExampleReviews(): ExperienceReview[] {
       feedback: "Actionable",
       minutes: 0,
       people: [
-        { name: "Sahil Batra", rating: 4, conduct: "Respectful", balance: "Flexible hours" },
+        {
+          name: "Sahil Batra",
+          rating: 4,
+          conduct: "Respectful",
+          balance: "Flexible hours",
+          prepared: "Yes",
+          relevant: "Yes",
+          engaged: "Yes",
+        },
       ],
     },
     {
@@ -228,42 +236,34 @@ export function makeExampleReviews(): ExperienceReview[] {
       feedback: "Requested, no reply",
       minutes: 0,
       people: [
-        { name: "Riya Basu", rating: 3, conduct: "Neutral", balance: "Late hours expected" },
+        {
+          name: "Riya Basu",
+          rating: 3,
+          conduct: "Neutral",
+          balance: "Late hours expected",
+          prepared: "No",
+          relevant: "Yes",
+          engaged: "No",
+        },
       ],
     },
   ];
   return [
     ...samples,
-    ...[
-      [
-        "Operations analyst",
-        "A call the day after the panel",
-        "Kavya called the next morning with the decision. She pointed out where my cost estimate missed the delivery charges.",
-      ],
-      [
-        "Credit analyst",
-        "Clear timeline for the second round",
-        "The panel moved my slot twice. Kavya checked my availability each time and confirmed the final result on Friday as promised.",
-      ],
-      [
-        "Product associate",
-        "Feedback on the case exercise",
-        "I received a short email with the result. When I asked for more detail, Kavya explained which metrics the panel expected in my case.",
-      ],
-    ].map(([role, title, comment], i): ExperienceReview => ({
-      ...samples[1],
-      id: "demo-extra-" + i,
-      processId: "sample-only-" + i,
-      role,
-      title,
-      comment,
-      rating: 4,
-      closure: "yes",
-      onTime: "yes",
-      feedback: i === 1 ? "Generic" : "Actionable",
-      outcome: "Rejected",
-      rounds: [],
-    })),
+    ...[["Operations analyst"], ["Credit analyst"], ["Product associate"]].map(
+      ([role], i): ExperienceReview => ({
+        ...samples[1],
+        id: "demo-extra-" + i,
+        processId: "sample-only-" + i,
+        role,
+        rating: 4,
+        closure: "yes",
+        onTime: "yes",
+        feedback: i === 1 ? "Generic" : "Actionable",
+        outcome: "Rejected",
+        rounds: [],
+      }),
+    ),
   ];
 }
 export function initials(value: string) {
