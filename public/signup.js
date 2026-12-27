@@ -67,7 +67,7 @@ body{padding-bottom:60px}
 <ul>
 <li>Track every application and spot ghosting early</li>
 <li>Get reminders to follow up when a recruiter goes quiet</li>
-<li>Read community reviews of recruiters, interviewers and managers</li>
+<li>See community ratings of recruiters, interviewers and managers</li>
 </ul>
 <a class="lbs-go" href="/signin" target="_top">Sign up with Google</a>
 <button type="button" class="lbs-later">Not now</button>

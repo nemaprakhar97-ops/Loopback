@@ -6,11 +6,13 @@ import {
   BALANCE,
   CHANNELS,
   STAGES,
+  type Answer,
   type Channel,
   type Interview,
   type JournalEvent,
   type Stage,
 } from "../types";
+import { HR_QUESTIONS, PERSON_QUESTIONS, type Question } from "../ratings";
 
 export class ApiError extends Error {
   constructor(
@@ -130,6 +132,13 @@ function numeric(v: unknown, max: number) {
     throw new ApiError(400, "Invalid number or rating.");
   return v;
 }
+/** The yes/no answers that were given; unanswered questions are left out. */
+function answerFields<Id extends string>(from: JsonObject, questions: readonly Question<Id>[]) {
+  const given: { [K in Id]?: Answer } = {};
+  for (const { id, label } of questions)
+    if (from[id]) given[id] = enumField(from[id], ["Yes", "No"] as const, label);
+  return given;
+}
 function roundList(raw: unknown) {
   if (raw == null) return [];
   if (!Array.isArray(raw) || raw.length > 30) throw new ApiError(400, "Enter up to 30 rounds.");
@@ -149,6 +158,7 @@ function roundList(raw: unknown) {
           rating: numeric(p.rating, 5),
           conduct: enumField(p.conduct, MANNERS, "conduct"),
           balance: enumField(p.balance, BALANCE, "work-life balance"),
+          ...answerFields(p, PERSON_QUESTIONS),
           ...(p.linkedinUrl ? { linkedinUrl: linkedInField(p.linkedinUrl) } : {}),
         };
       }),
@@ -244,8 +254,9 @@ export interface ReviewInput {
     | "Disputed"
     | "Unclear"
     | "Requested, no reply";
-  title: string;
-  comment: string;
+  informed?: Answer;
+  schedule?: Answer;
+  followup?: Answer;
   period: string;
 }
 
@@ -280,8 +291,8 @@ export function validateReview(raw: unknown): ReviewInput {
       ] as const,
       "feedback category",
     ),
-    title: textField(body.title, "Review title", 120, 5),
-    comment: textField(body.comment, "Review", 2000, 10, true),
+    // Ratings only: words sent with a review are never stored with it.
+    ...answerFields(body, HR_QUESTIONS),
     period: textField(body.period, "Interview period", 40),
   };
 }

@@ -4,12 +4,13 @@
 // a named recruiter's reviews arrive with the name removed until NAMED_MIN
 // independent accounts have reviewed them (see lib/levels.ts), so a review
 // without a name or LinkedIn URL never forms an individual profile here.
+import { HR_QUESTIONS, tally, type HrQuestion } from "./ratings";
 import type { ExperienceReview } from "./types";
 
 export type RecruiterKind = "individual" | "agency";
 
 export interface Meter {
-  id: "on-time" | "closure" | "feedback" | "useful";
+  id: "on-time" | "closure" | "feedback" | "useful" | HrQuestion;
   label: string;
   /** Plain-language question the meter answers, for screen readers and tooltips. */
   question: string;
@@ -55,7 +56,7 @@ export function agencyKey(review: ExperienceReview) {
 
 const NO_FEEDBACK = ["None", "Requested, no reply"];
 
-/** Four yes/no meters. Each counts only the reviews where the question applies. */
+/** Yes/no meters. Each counts only the reviews where the question applies. */
 export function meters(reviews: ExperienceReview[]): Meter[] {
   const count = (items: ExperienceReview[], yes: (r: ExperienceReview) => boolean) => {
     const y = items.filter(yes).length;
@@ -90,6 +91,12 @@ export function meters(reviews: ExperienceReview[]): Meter[] {
       question: "When feedback was given, was it specific enough to act on?",
       ...count(gave, (r) => r.feedback === "Actionable"),
     },
+    ...HR_QUESTIONS.map((q) => ({
+      id: q.id,
+      label: q.label,
+      question: q.ask,
+      ...tally(reviews.map((r) => r[q.id])),
+    })),
   ];
 }
 

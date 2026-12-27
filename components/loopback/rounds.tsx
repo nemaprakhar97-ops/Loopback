@@ -11,7 +11,9 @@ import {
   type Interview,
   type Round,
   type Interviewer,
+  type Answer,
 } from "@/lib/types";
+import { PERSON_QUESTIONS } from "@/lib/ratings";
 const person = (): Interviewer => ({
   name: "",
   rating: 0,
@@ -57,7 +59,7 @@ function Rating({
 }
 function pick(label: string, list: readonly string[], value: string, change: (s: string) => void) {
   return (
-    <label>
+    <label key={label}>
       {label}
       <select className="input" value={value} onChange={(e) => change(e.target.value)}>
         {list.map((s) => (
@@ -88,6 +90,7 @@ export function RoundSummary({
             <p key={j}>
               <strong>{p.name || "Interviewer " + (j + 1)}</strong> · {scores[p.rating]} · Conduct —{" "}
               {p.conduct} · Work-life balance — {p.balance}
+              {PERSON_QUESTIONS.filter((q) => p[q.id]).map((q) => ` · ${q.label} — ${p[q.id]}`)}
               {privateView && p.linkedinUrl && (
                 <>
                   {" · "}
@@ -279,6 +282,11 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
                     value={m.rating}
                     onChange={(rating) => member(i, j, { rating })}
                   />
+                  {PERSON_QUESTIONS.map((q) =>
+                    pick(q.ask, ["Not sure", "Yes", "No"], m[q.id] || "Not sure", (v) =>
+                      member(i, j, { [q.id]: v === "Not sure" ? "" : (v as Answer) }),
+                    ),
+                  )}
                   {pick("How did they interact?", MANNERS, m.conduct, (conduct) =>
                     member(i, j, { conduct }),
                   )}
@@ -338,7 +346,7 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
       </div>
       <p>
         Include each activity once. Separate time logs are added in Analytics. Your entry stays
-        private until you preview and share a review.
+        private. If you rate the process, others see only the ratings, never your notes.
       </p>
       <details>
         <summary>Optional private notes</summary>
