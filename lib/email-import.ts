@@ -240,7 +240,8 @@ const PATTERNS: [ImportKind, RegExp][] = [
       "not (been )?(selected|shortlisted|chosen|successful|considered)",
       "(been |were |was )?unsuccessful",
       "no longer (under consideration|being considered|considering)",
-      "will not be (taking|considering) your application",
+      "not (be )?(taking|considering) (you|your (application|candidature|candidacy|profile))",
+      "(does|do|did) not (currently )?(match|meet|align with|fit) (the|our|this|what) [^.!?]{0,40}(role|position|requirements?|needs?)",
       "not be considered further",
       "position has (now )?been (filled|closed|cancelled)",
       "(role|position|requisition|opening|vacancy) (has been|is now|was) (filled|closed|cancelled)",
@@ -323,6 +324,7 @@ const PATTERNS: [ImportKind, RegExp][] = [
       "(application|profile|candidature) is (currently )?(under|in) (review|process|consideration)",
       "(currently |still )?(reviewing|evaluating|assessing) your (application|profile|candidature)",
       "being (reviewed|considered|evaluated)",
+      "(take|taking|move|moving) your (application|candidature|profile) (forward|ahead|further)",
       "application (status|update): (in review|under review|in process)",
     ]),
   ],
@@ -358,6 +360,35 @@ const JOB_CONTEXT =
 // Job alerts and newsletters mention applying but are not about the user's own application.
 const NOISE =
   /\b(newsletter|view (this email )?in (your )?browser|order (has been )?(shipped|delivered|confirmed)|your order|invoice|otp|one[- ]time password|webinar|% off|sale ends|job alert|jobs? (you may|you might|matching|recommended)|recommended jobs|new jobs for you|similar jobs|people also applied|unsubscribe from job alerts|is hiring\b|apply now\b|top jobs)\b/i;
+
+// Confirmations often explain what happens next: "if you are not selected, keep an eye on
+// our jobs page", "we will contact you if you are shortlisted". Nothing has been decided
+// yet, so these clauses must not count as a rejection or an invitation.
+const OUTCOME =
+  "(selected|shortlisted|chosen|successful|unsuccessful|considered|qualif(y|ied|ications)|match(es)?|fit|suitable|progress(ed)?|move(d)? (forward|ahead)|next (step|stage|round)s?)";
+const CONDITIONAL = new RegExp(
+  `\\b(if|should (you|your|we)|in case|unless|whether|in the event)\\b[^.!?\\n]*\\b${OUTCOME}\\b[^.!?\\n]*|\\bonly\\b[^.!?\\n]*\\b(selected|shortlisted|successful)\\b[^.!?\\n]*`,
+  "gi",
+);
+
+/** One line per paragraph, plain quotes, and no "if you are selected" clauses. */
+function settled(head: string): string {
+  return head
+    .replace(/[\u2018\u2019]/g, "'")
+    .split(/\r?\n\s*\n/)
+    .map((paragraph) => paragraph.replace(/\s*\n\s*/g, " "))
+    .join("\n")
+    .replace(CONDITIONAL, " ");
+}
+
+// Reminders about an application that was never sent, and surveys about the process.
+const NOT_SENT =
+  /\b((complete|finish|submit) your application (for|to|by|before|now|today)|application [^.!?\n]{0,80}(still |is )incomplete|started an application|has ?n[o']t been submitted|feedback (on|about) your application( process)?)\b/i;
+// A bank's "your application" can be for a card or a loan.
+const BANK_PRODUCT =
+  /\b((credit card|loan) application|application for (an?|your|the) [^.!?\n]{0,40}(credit card|loan)|video kyc)\b/i;
+const JOB_WORDS =
+  /\b(role|position|job id|vacancy|candidate|candidature|recruit(ment|er|ing)?|hiring|interview)\b/i;
 
 const clean = (value: string, max: number) =>
   value
@@ -418,11 +449,11 @@ export function unwrapForward(input: EmailInput): EmailInput {
 const LEGAL =
   /\b(private limited|pvt\.? ltd\.?|limited|ltd\.?|llp|inc\.?|llc|corp(oration)?\.?|plc|gmbh|co\.)$/i;
 const GENERIC_NAME =
-  /\b(careers?|recruit(ing|ment|er|ers)?|talent( acquisition)?|hiring|hr|human resources|jobs?|team|no[- ]?reply|notifications?|workday|via|at|the)\b/gi;
+  /\b(careers?|recruit(ing|ment|er|ers)?|talent( acquisition)?|hiring|hr|human resources|people( services)?|jobs?|team|no[- ]?reply|do[-_ ]?not[-_ ]?reply|notifications?|workday|via|at|the)\b/gi;
 
 function tidyCompany(value: string): string {
   let name = clean(value, 120)
-    .replace(/^[\s"'“‘(]+|[\s"'”’).,!:;-]+$/g, "")
+    .replace(/^[\s"'“‘(.,:;-]+|[\s"'”’).,!:;-]+$/g, "")
     .replace(/\s+(team|group)$/i, "");
   name = name.replace(LEGAL, "").trim();
   return name.length >= 2 && name.length <= 80 ? name : "";
@@ -454,8 +485,11 @@ function findCompany(subject: string, text: string, fromName: string, address: s
       const name = hit && tidyCompany(hit[1]);
       if (name && !/^(our|the|us|you|your|a|an)$/i.test(name)) return name;
     }
-  const display = tidyCompany(fromName.replace(GENERIC_NAME, " ").replace(/[@|•·-]+/g, " "));
-  if (display) return display;
+  // A recruiter's own name is never the company.
+  const byPerson = Boolean(senderType(`${fromName} <${address}>`).person);
+  const display =
+    !byPerson && tidyCompany(fromName.replace(GENERIC_NAME, " ").replace(/[@|•·-]+/g, " "));
+  if (display) return display.replace(/^[a-z]/, (c) => c.toUpperCase());
   const [local, domain = ""] = address.split("@");
   // Workday and similar systems often send from <company>@myworkday.com.
   if (portalFor(domain) && local && !/no-?reply|notification|alerts?|jobs?|mail/i.test(local))
@@ -469,12 +503,30 @@ function findCompany(subject: string, text: string, fromName: string, address: s
   return "";
 }
 
+// Filler that a template puts where the role should be.
+const NOT_A_ROLE =
+  /^(us|you|your|our|it|this|that|position|role|job|job title|following|above|same|other\b.*|#.*|time\b.*|.*\b(interest|effort)\b.*)$/i;
+
+function tidyRole(value: string): string {
+  return clean(value, 120)
+    .replace(/^[\s*"']+|[\s*"']+$/g, "")
+    .replace(/^(a|an|the|our)\s+/i, "")
+    .replace(/^[A-Z]{1,3}[-_]?\d{4,}\s+/, "")
+    .replace(/\s+(has been|was|is|and (we|are|is)|through (our|the)|via (our|the))\b.*$/i, "")
+    .replace(/\s+[A-Z]{1,3}[-_]?\d{4,}$/, "")
+    .replace(/\s+(position|role|opening)$/i, "")
+    .replace(/[\s|–-]+$/, "")
+    .slice(0, 80)
+    .trim();
+}
+
 function findRole(subject: string, text: string): string {
-  const sources = [subject, text.slice(0, 3000)];
+  // "Sr. Associate" is one role, not the end of a sentence.
+  const sources = [subject, text.slice(0, 3000)].map((s) => s.replace(/\b(Sr|Jr)\./g, "$1"));
   const patterns = [
-    /\bapplied (?:to|for)\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)\s+at\s+[A-Z]/i,
-    /\b(?:for|to) the (?:position|role|post) of\s+([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in)\b|[\n.,;:!()]|$)/i,
-    /\b(?:for|to) the\s+([^\n.,;:!()]{2,80}?)\s+(?:position|role|opening|post|job)\b/i,
+    /\b(?:applied (?:to|for)|(?:applying|application) for)\s+(?:the\s+)?([^\n.;:!()]{2,80}?)\s+at\s+[A-Z]/i,
+    /\b(?:for|to|in) the (?:position|role|post) of\s+([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|has|through)\b|[\n.,;:!()]|$)/i,
+    /\b(?:for|to|in) the\s+([^\n.;:!()]{2,80}?)\s+(?:position|role|opening|post|job)\b/i,
     /\b(?:application|applying|applied)\s+for\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|position|role)\b|\s[-–|]\s|[\n.,;:!()]|$)/i,
     /\b(?:position|role|job)\s*[:-]\s*([^\n.,;!()]{2,80})/i,
     /\bindeed application\s*:\s*([^\n,;!()]{2,80})/i,
@@ -482,9 +534,8 @@ function findRole(subject: string, text: string): string {
   for (const pattern of patterns)
     for (const source of sources) {
       const hit = pattern.exec(source);
-      const role = hit && clean(hit[1], 80).replace(/^(a|an|the)\s+/i, "");
-      if (role && role.length >= 2 && !/^(us|you|your|our|it|this|position|role)$/i.test(role))
-        return role;
+      const role = hit && tidyRole(hit[1]);
+      if (role && role.length >= 2 && !NOT_A_ROLE.test(role)) return role;
     }
   return "";
 }
@@ -665,8 +716,9 @@ export function classifyEmail(
   const sender = parseAddress(input.from);
   const domain = domainOf(sender.address);
   const trusted = Boolean(portalFor(domain)) || JOB_CONTEXT.test(head);
-  const kind = kindOf(head, trusted);
-  if (!kind) return null;
+  if (BANK_PRODUCT.test(head) && !JOB_WORDS.test(head)) return null;
+  const kind = kindOf(settled(subject + "\n\n" + text.slice(0, 6000)), trusted);
+  if (!kind || (kind === "applied" && NOT_SENT.test(head))) return null;
   const agency = agencyOf(head, sender.name, domain);
   const client = agency ? clientOf(text) : "";
   return {
@@ -740,6 +792,23 @@ const DAY = 86400000;
 const days = (from: string, to: string) =>
   Math.round((Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) / DAY);
 
+const unknownRole = (value: string) => !value.trim() || value === "Role not stated";
+const roleWords = (value: string) =>
+  new Set(
+    value
+      .toLowerCase()
+      .match(/[\p{L}\p{N}+#]{2,}/gu)
+      ?.filter((w) => w !== "of") || [],
+  );
+
+/** False only when both roles are known and clearly different jobs at one company. */
+function couldBeSameRole(a: string, b: string): boolean {
+  if (unknownRole(a) || unknownRole(b)) return true;
+  const [x, y] = [roleWords(a), roleWords(b)];
+  const [small, large] = x.size <= y.size ? [x, y] : [y, x];
+  return [...small].filter((word) => large.has(word)).length * 2 > small.size;
+}
+
 /** Picks the application an import most likely belongs to: same company, open first, newest first. */
 export function matchProcess(records: Interview[], draft: ImportDraft): Interview | undefined {
   const key = companyKey(draft.company);
@@ -754,20 +823,22 @@ export function matchProcess(records: Interview[], draft: ImportDraft): Intervie
   if (draft.kind === "applied") {
     // A confirmation is a separate application unless it is the same role, or the same
     // day's confirmation for an application whose role is not known.
-    const unknown = (value: string) => !value.trim() || value === "Role not stated";
     return same.find((record) =>
       role
         ? record.role.trim().toLowerCase() === role
-        : unknown(record.role) && record.appliedDate === draft.date,
+        : unknownRole(record.role) && record.appliedDate === draft.date,
     );
   }
-  return same.sort(
-    (a, b) =>
-      Number(Boolean(role) && b.role.toLowerCase() === role) -
-        Number(Boolean(role) && a.role.toLowerCase() === role) ||
-      Number(open(b)) - Number(open(a)) ||
-      (b.updatedAt || b.appliedDate || "").localeCompare(a.updatedAt || a.appliedDate || ""),
-  )[0];
+  // A reply about one job must not close another job at the same company.
+  return same
+    .filter((record) => couldBeSameRole(record.role, draft.role))
+    .sort(
+      (a, b) =>
+        Number(Boolean(role) && b.role.toLowerCase() === role) -
+          Number(Boolean(role) && a.role.toLowerCase() === role) ||
+        Number(open(b)) - Number(open(a)) ||
+        (b.updatedAt || b.appliedDate || "").localeCompare(a.updatedAt || a.appliedDate || ""),
+    )[0];
 }
 
 /** A new tracker entry built from an import. */

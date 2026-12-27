@@ -35,10 +35,17 @@ const roleKey = (value: string) =>
     .replace(/[^\p{L}\p{N}+#]+/gu, " ")
     .trim();
 
+/** False for words an import leaves when the email named no company. */
+const isCompany = (name: string) =>
+  Boolean(name) && !/^(unknown company|(do[\s_-]*not|no)[\s_-]*reply|client of .*)$/i.test(name);
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** What one application adds to its company's response times, or null when nothing can be measured. */
 export function responseTimeFor(process: Interview): ResponseTime | null {
   const company = process.company.trim();
-  if (process.isDemo || !company || company === "Unknown company") return null;
+  if (process.isDemo || !isCompany(company)) return null;
+  // A misread email can leave a recruiter's name where the company should be.
+  if (process.coordinator && sameName(company, process.coordinator)) return null;
   const steps = stepsFor(process);
   const start = process.appliedDate || steps.find((s) => isApplication(s.title))?.date;
   if (!start) return null;
@@ -65,6 +72,78 @@ export function unmeasuredRejection(process: Interview): boolean {
   const rejected =
     process.stage === "Rejected" || (process.events || []).some((e) => isRejection(e.title));
   return rejected && !responseTimeFor(process);
+}
+
+/** One application in the owner's private "From your tracker" list. */
+export interface OwnWait {
+  process: Interview;
+  time: ResponseTime | null;
+  /** Days since applying, while nobody has answered. */
+  waiting: number | null;
+  /** A rejection that needs a date or a sender from the user before it can be measured. */
+  fix: { appliedDate: boolean; sender: boolean; rejectedDate: boolean } | null;
+}
+
+/** The user's own applications: ones to fix first, then answers, then the longest waits. */
+export function ownWaits(processes: Interview[], today: string): OwnWait[] {
+  const rank = (w: OwnWait) => (w.fix ? 0 : w.time ? 1 : 2);
+  return processes
+    .filter((p) => !p.isDemo && isCompany(p.company.trim()))
+    .flatMap((process): OwnWait[] => {
+      const time = responseTimeFor(process);
+      if (time) return [{ process, time, waiting: null, fix: null }];
+      const steps = stepsFor(process);
+      if (unmeasuredRejection(process)) {
+        const rejection = steps.find((s) => isRejection(s.title));
+        const applied = process.appliedDate || steps.some((s) => isApplication(s.title));
+        const fix = {
+          appliedDate: !applied,
+          sender: !rejection?.from,
+          rejectedDate: !rejection,
+        };
+        return [{ process, time, waiting: null, fix: fix.appliedDate || fix.sender ? fix : null }];
+      }
+      const replied = steps.some((s) => !isApplication(s.title));
+      if (process.stage !== "Applied" || replied || !process.appliedDate) return [];
+      const days = daysBetween(process.appliedDate, today);
+      return days >= 0 ? [{ process, time, waiting: days, fix: null }] : [];
+    })
+    .sort((a, b) => rank(a) - rank(b) || (b.waiting ?? 0) - (a.waiting ?? 0));
+}
+
+export interface RejectionFix {
+  /** "none": the email was not a rejection at all. */
+  sender: "automated" | "person" | "none";
+  appliedDate: string;
+  rejectedDate: string;
+}
+
+/** Applies the user's correction to one entry. */
+export function fixRejection(process: Interview, fix: RejectionFix): Interview {
+  const rejections = process.events.filter((e) => isRejection(e.title));
+  if (fix.sender === "none") {
+    const first = rejections.map((e) => e.date.slice(0, 10)).sort()[0] || "";
+    return {
+      ...process,
+      stage: "Applied",
+      result: "",
+      appliedDate: fix.appliedDate || process.appliedDate || first,
+      events: process.events.map((e) =>
+        isRejection(e.title) ? { ...e, title: "Application received" } : e,
+      ),
+    };
+  }
+  const from = fix.sender;
+  const events = process.events.map((e) => (isRejection(e.title) ? { ...e, from } : e));
+  if (!rejections.length && fix.rejectedDate)
+    events.push({
+      id: crypto.randomUUID(),
+      date: fix.rejectedDate,
+      title: "Rejected",
+      detail: "",
+      from,
+    });
+  return { ...process, appliedDate: fix.appliedDate || process.appliedDate, events };
 }
 
 export interface Average {
