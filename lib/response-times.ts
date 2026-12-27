@@ -5,7 +5,7 @@
 // - HR communication: days from applying to the first message written by a person.
 //
 // Pure functions, shared by the server, the UI and tests. Only the company, the role and
-// the day counts ever leave a private tracker, and only after the owner agrees.
+// the day counts ever leave a private tracker, and only while the owner leaves it on.
 import { companyKey } from "./email-import";
 import { stepsFor } from "./groups";
 import { daysBetween } from "./tracker";
@@ -92,6 +92,20 @@ export interface OwnedResponse extends ResponseTime {
 
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 
+/** Up to this many days, a single candidate's wait is given in whole weeks. */
+const WEEKS_UP_TO = 42;
+const HALF_MONTH = 15.2;
+
+/**
+ * With one candidate the "average" is that person's own wait. Only a rounded figure is
+ * published, so an employer can't match an exact number of days to one application.
+ */
+function coarse(days: number) {
+  return days <= WEEKS_UP_TO
+    ? Math.max(1, Math.ceil(days / 7)) * 7
+    : Math.round(Math.round(days / HALF_MONTH) * HALF_MONTH);
+}
+
 /** Every candidate counts once: their own applications are averaged first. */
 function average(rows: OwnedResponse[], pick: (r: OwnedResponse) => number | null): Average | null {
   const byOwner = new Map<string, number[]>();
@@ -100,7 +114,8 @@ function average(rows: OwnedResponse[], pick: (r: OwnedResponse) => number | nul
     if (days !== null) byOwner.set(row.owner, [...(byOwner.get(row.owner) || []), days]);
   }
   if (!byOwner.size) return null;
-  return { days: Math.round(mean([...byOwner.values()].map(mean))), candidates: byOwner.size };
+  const days = Math.round(mean([...byOwner.values()].map(mean)));
+  return { days: byOwner.size === 1 ? coarse(days) : days, candidates: byOwner.size };
 }
 
 function summarise(rows: OwnedResponse[]): Responses {
@@ -156,4 +171,11 @@ export function waitText(days: number): string {
   if (days === 0) return "Same day";
   if (days < 45) return `${days} ${days === 1 ? "day" : "days"}`;
   return `${Math.round((days / 30.4) * 2) / 2} months`;
+}
+
+/** An average in words. A single candidate's figure is rounded: "Within 2 weeks", "About 2 months". */
+export function averageText({ days, candidates }: Average): string {
+  if (candidates > 1) return waitText(days);
+  if (days > WEEKS_UP_TO) return `About ${waitText(days)}`;
+  return `Within ${days / 7} ${days === 7 ? "week" : "weeks"}`;
 }

@@ -1704,8 +1704,8 @@ if (process.argv.includes("--load")) {
   checks += 18;
 }
 
-// Company response times: nothing is shared without consent, the public average moves by
-// itself, and stopping or deleting removes a candidate's share.
+// Company response times: counted automatically once the tracker has shown the notice,
+// the public average moves by itself, and turning it off or deleting removes a candidate's share.
 {
   const sharing = await import(
     new URL(`file:///${resolve(generated, "response-sharing.mjs").replaceAll("\\", "/")}`)
@@ -1751,30 +1751,30 @@ if (process.argv.includes("--load")) {
     (await call("createProcess", request("/api/processes", "POST", data, who), undefined, 201))
       .process;
   const enable = { action: "enable", consent: true };
+  const start = { action: "start" };
   const stored = (who) =>
     sqlite
       .prepare("SELECT COUNT(*) n FROM response_times WHERE owner_id = ?")
       .get(`synthetic-user-${who}`).n;
 
-  // Not shared until the owner agrees, and only a signed-in owner on this site can agree.
+  // Nothing counts before the notice, which only a signed-in owner on this site can start.
   const first = await add(application("2026-10-31"), "rt1");
   assert.equal(stored("rt1"), 0);
   assert.equal(await paytm(), undefined);
   assert.equal(await isSharing("rt1"), false);
   assert.equal(await isSharing(null, 401), undefined);
-  await change(enable, null, 401);
-  await change({ action: "enable" }, "rt1", 400);
+  for (const action of ["start", "enable", "disable"]) await change({ action }, null, 401);
   await change({ action: "other" }, "rt1", 400);
-  await change(enable, "rt1", 403, { headers: { Origin: "https://hostile.example.test" } });
+  await change(start, "rt1", 403, { headers: { Origin: "https://hostile.example.test" } });
   assert.equal(stored("rt1"), 0);
 
-  // Agreeing includes what is already tracked: 60 days, one candidate.
-  await change(enable, "rt1");
+  // The notice includes what is already tracked: 60 days, rounded for one candidate.
+  await change(start, "rt1");
   assert.equal(await isSharing("rt1"), true);
-  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  assert.deepEqual((await paytm()).ats, { days: 61, candidates: 1 });
 
-  // Another candidate agrees first, then gets rejected after 90 days: the average is 75.
-  await change(enable, "rt2");
+  // Another candidate sees the notice first, then gets rejected after 90 days: the average is 75.
+  await change(start, "rt2");
   const second = await add(application("2026-11-30"), "rt2");
   const both = await paytm();
   assert.deepEqual(both.ats, { days: 75, candidates: 2 });
@@ -1800,8 +1800,8 @@ if (process.argv.includes("--load")) {
     second.id,
   );
   const split = await paytm();
-  assert.deepEqual(split.ats, { days: 60, candidates: 1 });
-  assert.deepEqual(split.person, { days: 10, candidates: 1 });
+  assert.deepEqual(split.ats, { days: 61, candidates: 1 });
+  assert.deepEqual(split.person, { days: 14, candidates: 1 });
 
   // Imported rejection emails count by themselves, one at a time and with "Add all".
   const { key } = await (
@@ -1809,7 +1809,7 @@ if (process.argv.includes("--load")) {
       imports.changeAddress(request("/api/imports/address", "POST", enable, "rt3")),
     )
   ).json();
-  await change(enable, "rt3");
+  await change(start, "rt3");
   const mail = (subject, text, date) =>
     imports.ingest(
       key,
@@ -1853,7 +1853,7 @@ if (process.argv.includes("--load")) {
     request(`/api/processes/${mine[0].id}`, "DELETE", undefined, "rt3"),
     mine[0].id,
   );
-  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  assert.deepEqual((await paytm()).ats, { days: 61, candidates: 1 });
   await mail("Application received again", received, "Tue, 1 Sep 2026 11:00:00 +0530");
   await mail("Your application update", refused, "Mon, 30 Nov 2026 11:00:00 +0530");
   await server.api(() =>
@@ -1864,9 +1864,20 @@ if (process.argv.includes("--load")) {
   // Stopping removes that candidate at once and later changes stay private.
   await change({ action: "disable" }, "rt3");
   assert.equal(stored("rt3"), 0);
-  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  assert.deepEqual((await paytm()).ats, { days: 61, candidates: 1 });
   await add(application("2026-11-30"), "rt3");
   assert.equal(stored("rt3"), 0);
+  // The notice never overrides a user who turned it off; only they can turn it on again.
+  assert.deepEqual(await change(start, "rt3"), { sharing: false, noticed: true });
+  assert.equal(stored("rt3"), 0);
+  assert.deepEqual(await change(enable, "rt3"), { sharing: true, noticed: true });
+  assert.ok(stored("rt3") > 0);
+  // Turning it off before ever starting also holds.
+  await change({ action: "disable" }, "rt4");
+  await change(start, "rt4");
+  await add(application("2026-11-30"), "rt4");
+  assert.equal(stored("rt4"), 0);
+  await change({ action: "disable" }, "rt3");
   // One user cannot change another user's share.
   await call(
     "updateProcess",
@@ -1874,7 +1885,7 @@ if (process.argv.includes("--load")) {
     first.id,
     404,
   );
-  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  assert.deepEqual((await paytm()).ats, { days: 61, candidates: 1 });
   await call("deleteAccount", request("/api/account", "DELETE", { confirm: "DELETE" }, "rt1"));
   assert.equal((await paytm()).ats, null);
   assert.equal(
@@ -1883,7 +1894,7 @@ if (process.argv.includes("--load")) {
       .get("synthetic-user-rt1").n,
     0,
   );
-  checks += 32;
+  checks += 38;
 }
 
 sqlite.close();

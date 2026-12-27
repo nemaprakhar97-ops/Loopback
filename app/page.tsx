@@ -1225,6 +1225,16 @@ export default function Home() {
               ) : (
                 btn("Explore examples", () => switchMode("demo"), "ghost")
               )}
+              {session.signedIn && mode === "real" && (
+                <ResponseSharing
+                  records={processes}
+                  notify={notify}
+                  onChange={(on) => {
+                    track(on ? "responses_shared" : "responses_stopped");
+                    api<CompanyFeed>("/api/companies").then(setCompanies, () => {});
+                  }}
+                />
+              )}
               <CheckIns
                 records={records}
                 save={saveCheckIn}
@@ -1246,16 +1256,6 @@ export default function Home() {
                       return [...changed, ...prev.filter((p) => !ids.has(p.id))];
                     });
                     track("email_import_" + (created ? "new" : "update"));
-                  }}
-                />
-              )}
-              {session.signedIn && mode === "real" && (
-                <ResponseSharing
-                  records={processes}
-                  notify={notify}
-                  onChange={(on) => {
-                    track(on ? "responses_shared" : "responses_stopped");
-                    api<CompanyFeed>("/api/companies").then(setCompanies, () => {});
                   }}
                 />
               )}

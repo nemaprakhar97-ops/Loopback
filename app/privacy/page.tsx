@@ -63,12 +63,14 @@ export default function Privacy() {
       <ul>
         <li>Your tracker, notes, dates and time logs are private to you.</li>
         <li>
-          <b>Company response times (only if you agree):</b> for each application in your tracker,
-          the company, the role, and the number of days until an automatic rejection or until a
-          person first wrote are added to public company averages. We show you the list first. After
-          you agree, new ones are added automatically until you stop, which removes yours at once.
-          Your name, dates, notes, emails and recruiter names are never part of it. An average can
-          come from one candidate, and we show how many it is based on.
+          <b>Company response times (automatic, you can turn it off):</b> your tracker stays
+          private, but the time each company took to answer counts in public company averages. For
+          each application we use only the company, the role, and the number of days until an
+          automatic rejection or until a person first wrote. It starts when your tracker first shows
+          you the notice about it. Turn it off there at any time and yours is removed at once. Your
+          name, email, dates, notes and recruiter names are never part of it. If you are the only
+          candidate for a company, the figure comes from you alone, so we round it and mark it
+          &quot;1 candidate&quot;.
         </li>
         <li>
           A review is shared only after you preview it and confirm. Reviews are shown without your

@@ -11,7 +11,7 @@ Loopback is Prakhar Nema's independent, non-commercial project for job seekers i
 - No sale of individual review data. Loopback must not become another Glassdoor.
 - Manager leadership reviews require a self-declared direct report. Candidates may rate interview conduct only.
 - Private by default; explicit preview and consent before anything is shared. Private notes, timelines, dates, time logs and account identifiers never appear in shared reviews.
-- Company response times (ATS rejection and HR communication, kept as two separate numbers) use only company, role and day counts, from trackers whose owner agreed once. They are company-level: never attach them to a named person.
+- Company response times (ATS rejection and HR communication, kept as two separate numbers) use only company, role and day counts, and count automatically from every tracker once its owner has been shown the notice, until they turn it off (Prakhar, 2026-12-27; the one exception to "consent before sharing"). A figure from one candidate is rounded on the server. They are company-level: never attach them to a named person.
 - Fictional examples stay clearly labelled and separate. Never add fabricated reviews to production.
 - Don't present review volume, text similarity or an email address as proof of employment or independence.
 
