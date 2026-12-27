@@ -1,4 +1,5 @@
 import type { ExperienceReview, Interview } from "@/lib/types";
+import { companyResponses, type CompanyResponses } from "@/lib/response-times";
 
 export function dateAt(offset = 0) {
   const date = new Date();
@@ -117,6 +118,26 @@ export function makeExamples(): Interview[] {
     ],
     isDemo: true,
   }));
+}
+/** Fictional response times, computed the same way as real ones. */
+export function makeExampleResponses(): CompanyResponses[] {
+  const rows: [string, string, string, number | null, number | null][] = [
+    ["a", "Alto Financial", "Research Associate", 61, null],
+    ["b", "Alto Financial", "Research Associate", 91, null],
+    ["c", "Alto Financial", "Credit Analyst", null, 9],
+    ["a", "Northstar Labs", "Product Analyst", 6, null],
+    ["b", "Northstar Labs", "Product Analyst", null, 21],
+    ["a", "Paperplane", "Growth Analyst", null, 3],
+  ];
+  return companyResponses(
+    rows.map(([owner, company, role, atsDays, personDays]) => ({
+      owner,
+      company,
+      role,
+      atsDays,
+      personDays,
+    })),
+  );
 }
 export function makeExampleReviews(): ExperienceReview[] {
   const examples = makeExamples();
