@@ -4,6 +4,7 @@ Changes to Loopback by pull request, newest first. Dates are India time. Why eac
 
 ## In review
 
+- **PR 27:** Response times count automatically for every tracker instead of asking first. A notice at the top of the tracker says the tracker is private, no name or personal details are shown, how it helps others, and has a "Turn off" button. A figure from a single candidate is rounded. Privacy policy updated. New migration 0020.
 - **PR 26:** Company response times. "Do they follow up?" has a **Company** tab with two bars per company, **ATS rejection** and **HR communication**, and a line per role, averaged across candidates and updated automatically. The tracker shows once what would be shared and asks to agree; after that new rejections and replies count by themselves, and "Stop sharing" removes them. "Log update" can say whether a message was automated or from a person. New migration 0019.
 - **PR 25:** Opening the tracker shows a pop-up about an interview that has no review yet: who interviewed you, a star rating, how they treated you and what happened. Save it privately, write the review, say it as a voice note, or skip to the next one. "It hasn't happened yet" and "Don't ask about this one" are there too. The founder dashboard counts how often it is shown, answered and turned off.
 - **PR 24:** Gmail setup is two steps: send past job emails once (Forward as attachment), then turn on new emails with the Loopback script, which sends new job emails every 15 minutes. The Gmail forwarding-address and filter steps are gone from the setup.

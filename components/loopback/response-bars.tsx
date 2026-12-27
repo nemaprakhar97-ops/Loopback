@@ -1,5 +1,5 @@
 import {
-  waitText,
+  averageText,
   type Average,
   type CompanyResponses,
   type Responses,
@@ -24,11 +24,17 @@ function Bar({
         <i className="resp8-key" aria-hidden />
         {kind === "ats" ? "ATS rejection" : "HR communication"}
       </span>
-      <b>{value ? waitText(value.days) : "No data yet"}</b>
+      <b>{value ? averageText(value) : "No data yet"}</b>
       <div className="resp8-bar" aria-hidden>
         {value && <i style={{ width: Math.max(2, (value.days / scale) * 100) + "%" }} />}
       </div>
-      {value && <small>Average of {people(value.candidates)}</small>}
+      {value && (
+        <small>
+          {value.candidates === 1
+            ? "From 1 candidate, rounded"
+            : `Average of ${people(value.candidates)}`}
+        </small>
+      )}
     </div>
   );
 }
@@ -40,9 +46,9 @@ function Role({ role, data }: { role: string; data: Responses }) {
       <span>
         {[
           data.ats &&
-            `Automated rejection in ${waitText(data.ats.days).toLowerCase()} (${people(data.ats.candidates)})`,
+            `Automated rejection: ${averageText(data.ats).toLowerCase()} (${people(data.ats.candidates)})`,
           data.person &&
-            `a person replied in ${waitText(data.person.days).toLowerCase()} (${people(data.person.candidates)})`,
+            `a person replied: ${averageText(data.person).toLowerCase()} (${people(data.person.candidates)})`,
         ]
           .filter(Boolean)
           .join(" · ")

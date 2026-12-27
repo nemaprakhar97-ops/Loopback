@@ -1,7 +1,8 @@
-// Stores the shared part of response times. Nothing is stored for a user who has not
-// agreed: every write checks response_sharing inside the same SQL statement.
+// Stores the shared part of response times. It counts automatically, but nothing
+// is stored before the user was shown the notice in their tracker, or after they turned it
+// off: every write checks response_sharing inside the same SQL statement.
 import type { Interview } from "./types";
-import { ApiError } from "./backend/validation";
+import { enumField } from "./backend/validation";
 import { companyResponses, responseTimeFor, type CompanyResponses } from "./response-times";
 import { body, database, json, user } from "./server";
 
@@ -23,37 +24,47 @@ export function syncResponses(owner: string, processes: Interview[]): D1Prepared
       .bind(owner, JSON.stringify(processes.map((p) => p.id))),
     db
       .prepare(
-        "INSERT INTO response_times (process_id, owner_id, company, role, ats_days, person_days) SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.company'), json_extract(value, '$.role'), json_extract(value, '$.atsDays'), json_extract(value, '$.personDays') FROM json_each(?) WHERE EXISTS (SELECT 1 FROM response_sharing WHERE user_id = ?)",
+        "INSERT INTO response_times (process_id, owner_id, company, role, ats_days, person_days) SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.company'), json_extract(value, '$.role'), json_extract(value, '$.atsDays'), json_extract(value, '$.personDays') FROM json_each(?) WHERE EXISTS (SELECT 1 FROM response_sharing WHERE user_id = ? AND stopped = 0)",
       )
       .bind(owner, JSON.stringify(rows), owner),
   ];
 }
 
-/** Whether the signed-in user shares their response times. */
-export async function responseSharing(request: Request): Promise<Response> {
-  const owner = await user(request);
+async function sharingStatus(owner: string) {
   const row = await database()
-    .prepare("SELECT consented_at FROM response_sharing WHERE user_id = ?")
+    .prepare("SELECT stopped FROM response_sharing WHERE user_id = ?")
     .bind(owner)
-    .first<{ consented_at: string }>();
-  return json({ sharing: Boolean(row) });
+    .first<{ stopped: number }>();
+  return { sharing: row?.stopped === 0, noticed: Boolean(row) };
 }
 
-/** Turns sharing on (with consent, including applications already tracked) or off. */
+/** Whether the signed-in user's waiting times count, and whether they were told. */
+export async function responseSharing(request: Request): Promise<Response> {
+  return json(await sharingStatus(await user(request)));
+}
+
+/**
+ * "start": the tracker is showing the notice for the first time, so counting begins,
+ * including applications already tracked. It never overrides a user who turned it off.
+ * "disable" removes the user's share at once; "enable" turns it on again.
+ */
 export async function changeResponseSharing(request: Request): Promise<Response> {
   const owner = await user(request);
   const input = await body(request);
+  const action = enumField(input.action, ["start", "enable", "disable"] as const, "action");
   const db = database();
-  if (input.action === "disable") {
+  const now = new Date().toISOString();
+  if (action === "disable") {
     await db.batch([
       db.prepare("DELETE FROM response_times WHERE owner_id = ?").bind(owner),
-      db.prepare("DELETE FROM response_sharing WHERE user_id = ?").bind(owner),
+      db
+        .prepare(
+          "INSERT INTO response_sharing (user_id, consented_at, stopped) VALUES (?, ?, 1) ON CONFLICT(user_id) DO UPDATE SET stopped = 1",
+        )
+        .bind(owner, now),
     ]);
-    return json({ sharing: false });
+    return json({ sharing: false, noticed: true });
   }
-  if (input.action !== "enable") throw new ApiError(400, "Choose whether to share or stop.");
-  if (input.consent !== true)
-    throw new ApiError(400, "Please confirm that you have seen what will be shared.");
   const rows = await db
     .prepare("SELECT id, payload FROM interviews WHERE owner_id = ? LIMIT 1000")
     .bind(owner)
@@ -61,15 +72,16 @@ export async function changeResponseSharing(request: Request): Promise<Response>
   await db.batch([
     db
       .prepare(
-        "INSERT INTO response_sharing (user_id, consented_at) VALUES (?, ?) ON CONFLICT(user_id) DO NOTHING",
+        "INSERT INTO response_sharing (user_id, consented_at) VALUES (?, ?) ON CONFLICT(user_id) DO " +
+          (action === "enable" ? "UPDATE SET stopped = 0" : "NOTHING"),
       )
-      .bind(owner, new Date().toISOString()),
+      .bind(owner, now),
     ...syncResponses(
       owner,
       rows.results.map((r) => ({ ...JSON.parse(r.payload), id: r.id })),
     ),
   ]);
-  return json({ sharing: true });
+  return json(await sharingStatus(owner));
 }
 
 /** Public company averages. Owners are used only to count candidates and never leave here. */
