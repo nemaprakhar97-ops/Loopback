@@ -25,6 +25,9 @@ const labels: Record<string, string> = {
   prep_changed: "Prep topics changed",
   csv_imported: "Spreadsheet imported",
   demo_edited: "Demo edited",
+  nudge_shown: "Interview pop-up shown",
+  nudge_saved: "Interview pop-up answered",
+  nudge_dismissed: "Interview pop-up: later or never",
 };
 type Metrics = {
   start: string;

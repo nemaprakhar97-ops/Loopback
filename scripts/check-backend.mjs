@@ -219,7 +219,8 @@ assert.equal(a.processes[0].timeLog[0].minutes, 75);
 assert.equal(a.processes[0].source, "Naukri");
 assert.equal(a.processes.length, 1);
 assert.equal(b.processes.length, 0);
-checks += 2;
+assert.deepEqual(a.reviewed, []);
+checks += 3;
 await call(
   "updateProcess",
   request(`/api/processes/${interviewRecord.id}`, "PATCH", { notes: "intrusion" }, "b"),
@@ -264,6 +265,16 @@ assert.equal(review.company, entry.company);
 assert.equal(review.evidence, "Self-reported");
 checks += 2;
 await call("createReview", request("/api/reviews", "POST", reviewDraft), undefined, 409);
+// The tracker learns which of its own entries are reviewed, and nobody else's.
+for (const [actor, expected] of [
+  ["a", [interviewRecord.id]],
+  ["b", []],
+  ["mod", []],
+]) {
+  const own = await call("listProcesses", request("/api/processes", "GET", undefined, actor));
+  assert.deepEqual(own.reviewed, expected);
+  checks++;
+}
 // Signing in unlocks every written review; contributing is no longer required.
 // Signed-out visitors get ratings for everything and the text of one review per profile.
 {
@@ -430,7 +441,10 @@ if (server.resolveReport) {
   );
   const hidden = await call("listReviews", request("/api/reviews", "GET", undefined, null));
   assert.equal(hidden.reviews.length, 0);
-  checks++;
+  // A review hidden by a moderator still counts, so its owner is not asked again.
+  const own = await call("listProcesses", request("/api/processes"));
+  assert.deepEqual(own.reviewed, [interviewRecord.id]);
+  checks += 2;
 }
 await call(
   "deleteProcess",

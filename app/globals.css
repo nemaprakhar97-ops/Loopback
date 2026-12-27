@@ -4193,3 +4193,91 @@ button.import-wizard-title:focus-visible {
     white-space: nowrap;
   }
 }
+/* "How did it go?" pop-up shown when the tracker opens. */
+.nudge {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.nudge p {
+  margin: 0;
+}
+.nudge > .subtle-link,
+.nudge > .button {
+  justify-self: start;
+}
+.nudge-person {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.nudge-person legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.nudge-stars {
+  display: flex;
+}
+.nudge-stars label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #a59dbd;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.nudge-stars label.on {
+  color: #c27a0e;
+}
+.nudge-stars input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.nudge-stars label:focus-within {
+  outline: 2px solid #634bb7;
+}
+.nudge-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nudge-chips button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #cdc8dc;
+  border-radius: 20px;
+  background: #fff;
+  color: #272435;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.nudge-chips button[aria-pressed="true"] {
+  background: #5b48a8;
+  border-color: #5b48a8;
+  color: #fff;
+}
+.nudge-main,
+.nudge-stop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+.nudge-main .button {
+  flex: 1 1 190px;
+}
+.nudge-stop .subtle-link {
+  min-height: 32px;
+}
+.nudge .nudge-privacy {
+  font-size: 13px;
+  color: #6f6787;
+}
