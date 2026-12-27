@@ -1783,6 +1783,14 @@ if (process.argv.includes("--load")) {
     { role: "Product manager", candidates: 2, ats: { days: 75, candidates: 2 }, person: null },
   ]);
 
+  // An entry a misread email saved under the owner's own name is never shared.
+  sqlite
+    .prepare("UPDATE users SET name = 'Synthetic Owner' WHERE id = ?")
+    .run("synthetic-user-rt2");
+  await add({ ...application("2026-10-31"), company: "synthetic owner " }, "rt2");
+  await add({ ...application("2026-10-31"), company: "Do Not Reply" }, "rt2");
+  assert.equal(stored("rt2"), 1);
+
   // Visitor, non-contributor, contributor and moderator see the same anonymous numbers.
   for (const who of [null, "rt3", "t1", "mod"]) {
     const seen = await paytm(who);

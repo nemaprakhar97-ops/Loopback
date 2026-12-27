@@ -446,6 +446,7 @@ export default function Directory({
   route,
   renderReview,
   contribute,
+  own,
 }: {
   data: Review[];
   open: (title: string, items: Review[]) => void;
@@ -458,12 +459,14 @@ export default function Directory({
   route: { kind: RecruiterKind; key: string } | null;
   renderReview: (r: Review) => ReactNode;
   contribute: () => void;
+  /** The signed-in user's own applications, shown only to them. Null without any. */
+  own: ((search: string) => ReactNode) | null;
 }) {
   const [type, choose] = useState<Tab>(
       route?.kind === "agency"
         ? "HR agency"
         : // Real company numbers come before fictional recruiter examples.
-          !route && demo && !companiesDemo
+          !route && ((demo && !companiesDemo) || (own && !data.length))
           ? "Company"
           : "Individual",
     ),
@@ -555,6 +558,8 @@ export default function Directory({
             a person first wrote. Shorter bars are better. Review scores appear once{" "}
             {companyMinimum} different people have shared a review.
           </p>
+          {own?.(q)}
+          {own && <h2 className="own8-next">From all candidates</h2>}
           <Companies
             list={companies}
             responses={responses}

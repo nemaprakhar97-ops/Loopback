@@ -8,7 +8,8 @@ import { body, database, json, user } from "./server";
 
 /**
  * Statements that bring the shared rows of these applications up to date. Run them in the
- * same batch as the change to the tracker. Two statements, however many applications.
+ * same batch as the change to the tracker. An entry saved under the owner's own name (a
+ * misread email) is never shared. Two statements, however many applications.
  */
 export function syncResponses(owner: string, processes: Interview[]): D1PreparedStatement[] {
   const db = database();
@@ -24,9 +25,9 @@ export function syncResponses(owner: string, processes: Interview[]): D1Prepared
       .bind(owner, JSON.stringify(processes.map((p) => p.id))),
     db
       .prepare(
-        "INSERT INTO response_times (process_id, owner_id, company, role, ats_days, person_days) SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.company'), json_extract(value, '$.role'), json_extract(value, '$.atsDays'), json_extract(value, '$.personDays') FROM json_each(?) WHERE EXISTS (SELECT 1 FROM response_sharing WHERE user_id = ? AND stopped = 0)",
+        "INSERT INTO response_times (process_id, owner_id, company, role, ats_days, person_days) SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.company'), json_extract(value, '$.role'), json_extract(value, '$.atsDays'), json_extract(value, '$.personDays') FROM json_each(?) WHERE EXISTS (SELECT 1 FROM response_sharing WHERE user_id = ? AND stopped = 0) AND NOT EXISTS (SELECT 1 FROM users WHERE id = ? AND name <> '' AND lower(trim(name)) = lower(trim(json_extract(value, '$.company'))))",
       )
-      .bind(owner, JSON.stringify(rows), owner),
+      .bind(owner, JSON.stringify(rows), owner, owner),
   ];
 }
 

@@ -58,6 +58,8 @@ import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
 import { NAV_CSS, NAV_HTML, setupNav } from "@/lib/nav";
 import Directory from "@/components/loopback/directory";
+import FixStep from "@/components/loopback/fix-step";
+import OwnWaits from "@/components/loopback/own-waits";
 import CheckIns from "@/components/loopback/checkins";
 import ResponseSharing from "@/components/loopback/response-sharing";
 import EmailImport from "@/components/loopback/email-import";
@@ -541,7 +543,10 @@ export default function Home() {
     exampleReviews.map((review) => ({ owner: review.id, review })),
     1,
   );
-  const companiesDemo = !companies.companies.length && !companies.responses.length;
+  // Someone with their own applications sees real data only, even when there is little of it.
+  const ownData = session.signedIn && processes.length > 0;
+  const reviewsDemo = !reviews.length && !ownData;
+  const companiesDemo = !companies.companies.length && !companies.responses.length && !ownData;
   const myReviewCount = (mode === "demo" ? exampleReviews : reviews).filter((r) => r.mine).length;
   const visibleRecords = records.filter(
     (p) =>
@@ -678,6 +683,33 @@ export default function Home() {
       );
     } catch (error) {
       notify((error as Error).message, true);
+    }
+  }
+  /**
+   * Saves a correction and refreshes the public averages. When one entry held two
+   * applications, `added` is the second one: it is created first, so nothing is lost if
+   * the other save fails.
+   */
+  async function saveOwn(next: Interview, added?: Omit<Interview, "id">) {
+    try {
+      if (added) {
+        const { process } = await api<{ process: Interview }>("/api/processes", {
+          method: "POST",
+          body: JSON.stringify(added),
+        });
+        setProcesses((prev) => [process, ...prev]);
+      }
+      const { process } = await api<{ process: Interview }>(`/api/processes/${next.id}`, {
+        method: "PATCH",
+        body: JSON.stringify(next),
+      });
+      setProcesses((prev) => prev.map((p) => (p.id === process.id ? process : p)));
+      notify(added ? "Saved as two applications." : "Saved in your tracker.");
+      api<CompanyFeed>("/api/companies").then(setCompanies, () => {});
+      return true;
+    } catch (error) {
+      notify((error as Error).message, true);
+      return false;
     }
   }
   async function addUpdate(e: FormEvent) {
@@ -1475,8 +1507,8 @@ export default function Home() {
                 <Directory
                   key={String(unlocked)}
                   // Real reviews are open to everyone (text needs sign-in); examples fill in until there are any.
-                  data={reviews.length ? reviews : exampleReviews}
-                  demo={!reviews.length}
+                  data={reviewsDemo ? exampleReviews : reviews}
+                  demo={reviewsDemo}
                   // Real company scores are open to everyone; examples fill in until there are any.
                   companies={companiesDemo ? exampleCompanies : companies.companies}
                   responses={companiesDemo ? makeExampleResponses() : companies.responses}
@@ -1486,6 +1518,18 @@ export default function Home() {
                   route={recruiterRoute}
                   renderReview={(r) => card(r)}
                   contribute={contribute}
+                  own={
+                    ownData
+                      ? (search) => (
+                          <OwnWaits
+                            records={processes}
+                            today={dateAt()}
+                            q={search}
+                            save={saveOwn}
+                          />
+                        )
+                      : null
+                  }
                 />
               )}
             </>
@@ -1667,9 +1711,14 @@ export default function Home() {
           <details className="timeline-details">
             <summary>Every entry ({selected.events.length})</summary>
             {selected.events.map((ev) => (
-              <p key={ev.id}>
-                {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
-              </p>
+              <div key={ev.id} className="fix8">
+                <p>
+                  {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
+                </p>
+                {!selected.isDemo && ev.detail.startsWith("Imported from an email") && (
+                  <FixStep process={selected} event={ev} save={saveOwn} />
+                )}
+              </div>
             ))}
           </details>
           <div className="actions">
