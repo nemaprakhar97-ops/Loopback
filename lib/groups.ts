@@ -22,6 +22,10 @@ export interface Track {
   firstPersonReply: { days: number; title: string } | null;
 }
 
+/** The user's own notes about silence ("Marked as no reply") are not a reply. */
+export const isReply = (step: Pick<Step, "title" | "from">) =>
+  step.from !== "you" && !/^(marked as no reply|still waiting|you withdrew)$/i.test(step.title);
+
 export interface Group {
   key: string;
   name: string;
@@ -74,7 +78,7 @@ export function trackFor(process: Interview): Track {
   const steps = stepsFor(process);
   const start = process.appliedDate || steps[0]?.date || "";
   // The first step is the application; the next one is the first reply.
-  const reply = steps.slice(1).find((step) => step.date >= start);
+  const reply = steps.slice(1).find((step) => step.date >= start && isReply(step));
   const human = steps.slice(1).find((step) => step.date >= start && step.from === "person");
   return {
     process,

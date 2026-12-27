@@ -7,7 +7,7 @@
 // Pure functions, shared by the server, the UI and tests. Only the company, the role and
 // the day counts ever leave a private tracker, and only while the owner leaves it on.
 import { companyKey } from "./email-import";
-import { stepsFor } from "./groups";
+import { isReply, stepsFor } from "./groups";
 import { daysBetween } from "./tracker";
 import type { Interview } from "./types";
 
@@ -103,7 +103,7 @@ export function ownWaits(processes: Interview[], today: string): OwnWait[] {
         };
         return [{ process, time, waiting: null, fix: fix.appliedDate || fix.sender ? fix : null }];
       }
-      const replied = steps.some((s) => !isApplication(s.title));
+      const replied = steps.some((s) => !isApplication(s.title) && isReply(s));
       if (process.stage !== "Applied" || replied || !process.appliedDate) return [];
       const days = daysBetween(process.appliedDate, today);
       return days >= 0 ? [{ process, time, waiting: days, fix: null }] : [];

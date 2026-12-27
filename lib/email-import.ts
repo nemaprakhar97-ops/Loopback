@@ -184,6 +184,12 @@ const PORTALS: [RegExp, string][] = [
   [/(^|\.)peoplestrong\.com$/, "PeopleStrong"],
   [/(^|\.)turbohire\.co$/, "TurboHire"],
   [/(^|\.)zwayam\.com$/, "Zwayam"],
+  [/(^|\.)kekamail\.com$/, "Keka"],
+  [/(^|\.)brassring\.com$/, "BrassRing"],
+  [/(^|\.)klimb\.io$/, "Klimb"],
+  [/(^|\.)param\.ai$/, "Param"],
+  [/(^|\.)kula\.ai$/, "Kula"],
+  [/(^|\.)cloud\.oracle\.com$/, "Oracle Recruiting"],
   [/(^|\.)shine\.com$/, "Shine"],
   [/(^|\.)apna\.co$/, "apna"],
   [/(^|\.)internshala\.com$/, "Internshala"],
@@ -269,7 +275,7 @@ const PATTERNS: [ImportKind, RegExp][] = [
   [
     "hold",
     words([
-      "(role|position|requisition|opening|hiring|process|vacancy) (is |has been |was )?(put |placed |kept )?on hold",
+      "(role|position|requisition|opening|hiring|process|vacancy) (is |has been |was )?(currently |now |temporarily )?(put |placed |kept )?on hold",
       "on hold (for now|for the time being|until)",
       "(hiring|recruitment) (freeze|pause|is paused|has been paused)",
       "(temporarily )?paused (the )?(hiring|recruitment|process)",
@@ -302,6 +308,7 @@ const PATTERNS: [ImportKind, RegExp][] = [
       "aptitude test",
       "psychometric",
       "case study",
+      "(take|complete|attempt) (a|an|our|your) ([a-z-]+ )?(test|assessment)",
       "(complete|take|attempt) the (test|assessment|assignment|challenge)",
     ]),
   ],
@@ -332,6 +339,7 @@ const PATTERNS: [ImportKind, RegExp][] = [
     "applied",
     words([
       "thank(s| you) for (applying|your application|your interest)",
+      "your application (has )?(just )?(landed|arrived|made it)",
       "application (has been |was )?(received|submitted|sent)",
       "we (have )?received your application",
       "successfully applied",
@@ -380,6 +388,11 @@ function settled(head: string): string {
     .join("\n")
     .replace(CONDITIONAL, " ");
 }
+
+const THANKS =
+  /\b(thank(s| you) for (applying|your (application|interest))|(received|got) your application)\b/i;
+const INVITES =
+  /\b(availab(le|ility)|calendly|meet\.google|zoom\.us|teams\.microsoft|webex|google meet|time ?slots?|(schedule|book|confirm) (a|an|your)|scheduled|inviting|invite you|invitation|you have been (shortlisted|selected)|you've been (shortlisted|selected)|are shortlisted|\d{1,2}([:.]\d{2})? ?(am|pm))\b/i;
 
 // Reminders about an application that was never sent, and surveys about the process.
 const NOT_SENT =
@@ -447,15 +460,21 @@ export function unwrapForward(input: EmailInput): EmailInput {
 }
 
 const LEGAL =
-  /\b(private limited|pvt\.? ltd\.?|limited|ltd\.?|llp|inc\.?|llc|corp(oration)?\.?|plc|gmbh|co\.)$/i;
+  /\b(private limited|pvt\.?|pvt\.? ltd\.?|limited|ltd\.?|llp|inc\.?|llc|corp(oration)?\.?|plc|gmbh|co\.)$/i;
+const JOB_BOARD =
+  /^(indeed( apply)?|naukri(\.com)?|linkedin|hirist(\.\w+)?|iimjobs(\.com)?|foundit|instahyre|glassdoor|successfactors|workable|ashby|lever|greenhouse|oracle(cloud)?|noreply)$/i;
 const GENERIC_NAME =
-  /\b(careers?|recruit(ing|ment|er|ers)?|talent( acquisition)?|hiring|hr|human resources|people( services)?|jobs?|team|no[- ]?reply|do[-_ ]?not[-_ ]?reply|notifications?|workday|via|at|the)\b/gi;
+  /\b(careers?|recruit(ing|ment|er|ers)?|talent( acquisition)?|hiring|hr|human resources|people( services| hub)?|jobs?|team|no[- ]?reply|do[-_ ]?not[-_ ]?reply|notifications?|workday|via|at|the)\b/gi;
 
 function tidyCompany(value: string): string {
   let name = clean(value, 120)
+    .replace(/\(\s*\)?/g, " ")
+    .trim()
+    .replace(/^[A-Z]{1,2}\.\s+/, "")
     .replace(/^[\s"'“‘(.,:;-]+|[\s"'”’).,!:;-]+$/g, "")
     .replace(/\s+(team|group)$/i, "");
-  name = name.replace(LEGAL, "").trim();
+  // "Example Pvt. Ltd." loses both words.
+  name = name.replace(LEGAL, "").trim().replace(LEGAL, "").trim();
   return name.length >= 2 && name.length <= 80 ? name : "";
 }
 
@@ -467,32 +486,73 @@ export function companyKey(value: string): string {
     .replace(/[^a-z0-9]+/g, "");
 }
 
+/** Words in a job title. A "company" with one of these is a role the template put there. */
+const ROLE_WORD =
+  /\b(manager|analyst|associate|engineer|scientist|consultant|executive|specialist|developer|designer|director|lead|intern|trainee|officer|coordinator|strategist|recruiter|accountant|administrator|architect|head of|chief of staff)\b/i;
+const NAME = "([A-Z][\\w&.' -]{1,60}?)";
+// A full stop ends a name only before a space: "Fairdeal.Market" is one name.
+const nameEnd = (extra = "") =>
+  `(?=[,!:;(\\n]|\\.(?:\\s|$)|\\s+(?:${extra}has|is|was|and(?=\\s+[a-z])|we|We|You|Your|-)(?:\\s|$)|$)`;
+const COMPANY_PATTERNS: RegExp[] = [
+  // Some systems put it first: "[Example Ltd.] Your application received".
+  /^\[([A-Z][^\]\n]{1,60})\]/,
+  // Naukri and others: "applied to Senior Analyst at HSBC".
+  new RegExp(
+    `\\b(?:applied (?:to|for)|(?:[Aa]pplication|applying) for)\\s+[^\\n]{2,110}?\\s+at\\s+${NAME}${nameEnd()}`,
+  ),
+  new RegExp(
+    `\\b(?:applying|[Aa]pplication|applied|interest)\\s+(?:to|at|with)\\s+${NAME}${nameEnd("for|")}`,
+  ),
+  new RegExp(
+    `\\b(?:position|role|opening|opportunity|opportunities)\\s+(?:at|with)\\s+${NAME}${nameEnd()}`,
+  ),
+  // LinkedIn: "Your application was sent to HSBC". Indeed: "items were sent to HSBC".
+  new RegExp(`\\b(?:application was|were) sent to\\s+${NAME}${nameEnd("for|")}`),
+  new RegExp(
+    `\\b(?:careers? at|(?:working|work|career) with us at|[Gg]reetings from)\\s+${NAME}${nameEnd()}`,
+  ),
+  new RegExp(`\\bjoin(?:ing)?\\s+${NAME}${nameEnd("as|")}`),
+  new RegExp(`\\b[Ii]nterest in\\s+${NAME}(?=[.!])`),
+];
+
+/** Hirist: "Application Successful: Example Ltd - Product Manager (4-9 yrs)". */
+function hiristJob(subject: string): { company: string; role: string } | null {
+  const title = /^application successful\s*:\s*(.+?)\s*(\([^)]*yrs?\))?\s*$/i.exec(subject)?.[1];
+  if (!title) return null;
+  const cut = title.indexOf(" - ");
+  const first = cut > 0 ? title.slice(0, cut) : "";
+  // Without a company, the title starts with the role itself.
+  if (!first || ROLE_WORD.test(first)) return { company: "", role: tidyRole(title) };
+  return { company: tidyCompany(first), role: tidyRole(title.slice(cut + 3)) };
+}
+
 function findCompany(subject: string, text: string, fromName: string, address: string): string {
   const sources = [subject, text.slice(0, 3000)];
-  const patterns = [
-    // Naukri and others: "applied to Senior Analyst at HSBC".
-    /\bapplied (?:to|for)\s+[^\n]{2,80}?\s+at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
-    /\b(?:applying|application|applied|interest)\s+(?:to|at|with)\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:for|has|is|was|and|we|-)\b|$)/,
-    /\b(?:position|role|opening|opportunity)\s+(?:at|with)\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
-    // LinkedIn: "Your application was sent to HSBC". Indeed: "items were sent to HSBC".
-    /\b(?:application was|were) sent to\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:for|has|is|was|and|we|-)\b|$)/,
-    /\bcareers? at\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:has|is|was|and|we|-)\b|$)/,
-    /\bjoin(?:ing)?\s+([A-Z][\w&.' -]{1,60}?)(?=[.,!:;\n]|\s+(?:as|has|is|was|and|we|-)\b|$)/,
-  ];
   for (const source of sources)
-    for (const pattern of patterns) {
+    for (const pattern of COMPANY_PATTERNS) {
       const hit = pattern.exec(source);
       const name = hit && tidyCompany(hit[1]);
-      if (name && !/^(our|the|us|you|your|a|an)$/i.test(name)) return name;
+      if (
+        name &&
+        !/^(our|the|us|you|your|a|an)$/i.test(name) &&
+        !ROLE_WORD.test(name) &&
+        !/\d{5,}/.test(name)
+      )
+        return name;
     }
   // A recruiter's own name is never the company.
   const byPerson = Boolean(senderType(`${fromName} <${address}>`).person);
   const display =
     !byPerson && tidyCompany(fromName.replace(GENERIC_NAME, " ").replace(/[@|•·-]+/g, " "));
-  if (display) return display.replace(/^[a-z]/, (c) => c.toUpperCase());
+  // A job board's own name says nothing about the employer.
+  if (display && !JOB_BOARD.test(display)) return display.replace(/^[a-z]/, (c) => c.toUpperCase());
   const [local, domain = ""] = address.split("@");
   // Workday and similar systems often send from <company>@myworkday.com.
-  if (portalFor(domain) && local && !/no-?reply|notification|alerts?|jobs?|mail/i.test(local))
+  if (
+    portalFor(domain) &&
+    local &&
+    !/no-?reply|notification|alerts?|jobs?|mail|apply|info/i.test(local)
+  )
     return tidyCompany(local.replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()));
   if (domain && !portalFor(domain) && !FREE_MAIL.test(domain)) {
     const parts = domain.split(".");
@@ -505,32 +565,64 @@ function findCompany(subject: string, text: string, fromName: string, address: s
 
 // Filler that a template puts where the role should be.
 const NOT_A_ROLE =
-  /^(us|you|your|our|it|this|that|position|role|job|job title|following|above|same|other\b.*|#.*|time\b.*|.*\b(interest|effort)\b.*)$/i;
+  /^(us|you|your|our|it|this|that|position|role|job|job title|(following|above|same|below|applied)\b.*|other\b.*|#.*|time\b.*|.*\b(interest|effort)\b.*)$/i;
 
 function tidyRole(value: string): string {
   return clean(value, 120)
     .replace(/^[\s*"']+|[\s*"']+$/g, "")
     .replace(/^(a|an|the|our)\s+/i, "")
+    .replace(/^(position|role|post)( of)?\s*:?\s+/i, "")
     .replace(/^[A-Z]{1,3}[-_]?\d{4,}\s+/, "")
-    .replace(/\s+(has been|was|is|and (we|are|is)|through (our|the)|via (our|the))\b.*$/i, "")
-    .replace(/\s+[A-Z]{1,3}[-_]?\d{4,}$/, "")
+    .replace(
+      /\s+(has been|was|is|and (we|are|is|for)|received|through (our|the)|via (our|the))\b.*$/i,
+      "",
+    )
+    .replace(/[\s-]+[A-Z]{0,4}[-_]?\d{4,}\b.*$/, "")
+    .replace(/\s+date of appl.*$/i, "")
     .replace(/\s+(position|role|opening)$/i, "")
     .replace(/[\s|–-]+$/, "")
-    .slice(0, 80)
+    .slice(0, 100)
     .trim();
 }
+
+const ROLE = "([^\\n.;:!()]{2,110}?)";
+// Where a role ends. " - " is part of many titles ("Associate - Growth"), so it is kept.
+const roleEnd =
+  "(?=\\s+(?:at|with|in(?! residence)|has|have|through|received|position|role|and we)\\b|\\s\\|\\s|,\\s+(?:and|we|our|reference|you|your|which|please|thank|it|with)\\b|\\.(?:\\s|$)|[\\n;:!()]|$)";
+const ROLE_PATTERNS = [
+  // Labels: "Job Title: Associate Job Id: 12", "the following job(s): Coordinator".
+  /\bjob title\s*:\s*([^\n.,;:!()#]{2,100}?)(?=\s+job id\b|[\n.,;:!()]|$)/i,
+  new RegExp(
+    `\\bfollowing (?:job|position|role|opening)(?:\\(s\\)|s)?\\s*:\\s*${ROLE}${roleEnd}`,
+    "i",
+  ),
+  new RegExp(`\\bposition applied\\s*:\\s*${ROLE}${roleEnd}`, "i"),
+  /\bRe:\s*\d{5,}\s+([^\n.;:!()]{2,80}?)(?=[\n.;:!()]|$)/,
+  new RegExp(
+    `\\b(?:applied (?:to|for)|(?:applying|application) for)\\s+(?:the\\s+)?${ROLE}\\s+at\\s+[A-Z]`,
+    "i",
+  ),
+  new RegExp(
+    `\\b(?:for|to|in) (?:the|an?) (?:\\w+ )?(?:position|role|post) of\\s+${ROLE}${roleEnd}`,
+    "i",
+  ),
+  /\b(?:for|to|in) the\s+([^\n.;:!()]{2,100}?)\s+(?:position|role|opening|post|job)\b/i,
+  // Ashby: "Your application is currently in queue for Analyst I (A-1)".
+  new RegExp(`\\bin (?:the |our )?queue for\\s+(?:the\\s+)?${ROLE}${roleEnd}`, "i"),
+  new RegExp(
+    `\\b(?:application|applying|applied)\\s+(?:received\\s+)?for\\s+(?:the\\s+)?${ROLE}${roleEnd}`,
+    "i",
+  ),
+  // With a job number: "interest in Program Manager, Example (ID: 10)".
+  /\binterest in\s+([^\n.;:!()]{2,100}?)\s+\((?:job )?(?:id|ref)?\W{0,2}\d+\)/i,
+  new RegExp(`\\b(?:position|role|job)\\s*[:-]\\s*${ROLE}${roleEnd}`, "i"),
+  /\bindeed application\s*:\s*([^\n,;!()]{2,80})/i,
+];
 
 function findRole(subject: string, text: string): string {
   // "Sr. Associate" is one role, not the end of a sentence.
   const sources = [subject, text.slice(0, 3000)].map((s) => s.replace(/\b(Sr|Jr)\./g, "$1"));
-  const patterns = [
-    /\b(?:applied (?:to|for)|(?:applying|application) for)\s+(?:the\s+)?([^\n.;:!()]{2,80}?)\s+at\s+[A-Z]/i,
-    /\b(?:for|to|in) the (?:position|role|post) of\s+([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|has|through)\b|[\n.,;:!()]|$)/i,
-    /\b(?:for|to|in) the\s+([^\n.;:!()]{2,80}?)\s+(?:position|role|opening|post|job)\b/i,
-    /\b(?:application|applying|applied)\s+for\s+(?:the\s+)?([^\n.,;:!()]{2,80}?)(?=\s+(?:at|with|in|position|role)\b|\s[-–|]\s|[\n.,;:!()]|$)/i,
-    /\b(?:position|role|job)\s*[:-]\s*([^\n.,;!()]{2,80})/i,
-    /\bindeed application\s*:\s*([^\n,;!()]{2,80})/i,
-  ];
+  const patterns = ROLE_PATTERNS;
   for (const pattern of patterns)
     for (const source of sources) {
       const hit = pattern.exec(source);
@@ -693,6 +785,14 @@ function clientOf(text: string): string {
   return /^(a|an|the|one|leading|top|well|large|reputed|global|big)\b/i.test(name) ? "" : name;
 }
 
+/** "Senior Associate - Example Bank" → "Senior Associate", for a mail from Example Bank. */
+function withoutCompany(role: string, company: string): string {
+  const cut = Math.max(role.lastIndexOf(" - "), role.lastIndexOf(" – "));
+  return cut > 0 && company && companyKey(role.slice(cut + 3)) === companyKey(company)
+    ? role.slice(0, cut).trim()
+    : role;
+}
+
 /** Reads one email and returns the facts, or null when it is not about the user's own application. */
 export function classifyEmail(
   raw: EmailInput,
@@ -717,16 +817,30 @@ export function classifyEmail(
   const domain = domainOf(sender.address);
   const trusted = Boolean(portalFor(domain)) || JOB_CONTEXT.test(head);
   if (BANK_PRODUCT.test(head) && !JOB_WORDS.test(head)) return null;
-  const kind = kindOf(settled(subject + "\n\n" + text.slice(0, 6000)), trusted);
+  const read = settled(subject + "\n\n" + text.slice(0, 6000));
+  let kind = kindOf(read, trusted);
+  // An automatic "thank you for applying" that only mentions interviews is not an
+  // invitation: a real one asks for a time or gives a date or a link.
+  if (
+    kind === "interview" &&
+    THANKS.test(read) &&
+    !INVITES.test(read) &&
+    sentBy(input.from, head).automated
+  )
+    kind = "applied";
   if (!kind || (kind === "applied" && NOT_SENT.test(head))) return null;
+  const board = hiristJob(subject);
   const agency = agencyOf(head, sender.name, domain);
   const client = agency ? clientOf(text) : "";
+  const company = agency
+    ? client || `Client of ${agency}`
+    : board
+      ? board.company
+      : findCompany(subject, text, sender.name, sender.address);
   return {
     kind,
-    company: agency
-      ? client || `Client of ${agency}`
-      : findCompany(subject, text, sender.name, sender.address),
-    role: findRole(subject, text),
+    company,
+    role: withoutCompany(board?.role || findRole(subject, text), company),
     portal: portalFor(domain),
     date: indiaDate(input.date, now),
     senderDomain: clean(domain, 120),

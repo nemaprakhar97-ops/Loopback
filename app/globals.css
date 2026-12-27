@@ -4399,6 +4399,24 @@ button.import-wizard-title:focus-visible {
   font-weight: 600;
   cursor: pointer;
 }
+.fix8 {
+  padding: 8px 0;
+  border-top: 1px solid #eeeaf8;
+}
+.fix8 p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fix8-open {
+  padding: 6px 0;
+  font-size: 14px;
+}
+.own8-form .fix8-other {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 8px;
+}
 .own8-form {
   display: flex;
   flex-wrap: wrap;

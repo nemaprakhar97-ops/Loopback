@@ -58,6 +58,7 @@ import Analytics, { sources } from "@/components/loopback/analytics";
 import cover from "./cover.json";
 import { NAV_CSS, NAV_HTML, setupNav } from "@/lib/nav";
 import Directory from "@/components/loopback/directory";
+import FixStep from "@/components/loopback/fix-step";
 import OwnWaits from "@/components/loopback/own-waits";
 import CheckIns from "@/components/loopback/checkins";
 import ResponseSharing from "@/components/loopback/response-sharing";
@@ -684,15 +685,26 @@ export default function Home() {
       notify((error as Error).message, true);
     }
   }
-  /** Saves a correction from "From your tracker" and refreshes the public averages. */
-  async function saveOwn(next: Interview) {
+  /**
+   * Saves a correction and refreshes the public averages. When one entry held two
+   * applications, `added` is the second one: it is created first, so nothing is lost if
+   * the other save fails.
+   */
+  async function saveOwn(next: Interview, added?: Omit<Interview, "id">) {
     try {
+      if (added) {
+        const { process } = await api<{ process: Interview }>("/api/processes", {
+          method: "POST",
+          body: JSON.stringify(added),
+        });
+        setProcesses((prev) => [process, ...prev]);
+      }
       const { process } = await api<{ process: Interview }>(`/api/processes/${next.id}`, {
         method: "PATCH",
         body: JSON.stringify(next),
       });
       setProcesses((prev) => prev.map((p) => (p.id === process.id ? process : p)));
-      notify("Saved in your tracker.");
+      notify(added ? "Saved as two applications." : "Saved in your tracker.");
       api<CompanyFeed>("/api/companies").then(setCompanies, () => {});
       return true;
     } catch (error) {
@@ -1699,9 +1711,14 @@ export default function Home() {
           <details className="timeline-details">
             <summary>Every entry ({selected.events.length})</summary>
             {selected.events.map((ev) => (
-              <p key={ev.id}>
-                {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
-              </p>
+              <div key={ev.id} className="fix8">
+                <p>
+                  {prettyDate(ev.date)} · <b>{ev.title}</b> {ev.detail}
+                </p>
+                {!selected.isDemo && ev.detail.startsWith("Imported from an email") && (
+                  <FixStep process={selected} event={ev} save={saveOwn} />
+                )}
+              </div>
             ))}
           </details>
           <div className="actions">
