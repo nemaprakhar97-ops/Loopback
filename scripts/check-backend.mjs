@@ -20,6 +20,9 @@ for (const [input, output] of [
   ["lib/imports.ts", "imports.mjs"],
   ["lib/mail-parse.ts", "mail-parse.mjs"],
   ["lib/tracker.ts", "tracker.mjs"],
+  ["lib/groups.ts", "groups.mjs"],
+  ["lib/response-times.ts", "response-times.mjs"],
+  ["lib/response-sharing.ts", "response-sharing.mjs"],
   ["lib/voice.ts", "voice.mjs"],
   ["lib/voice-api.ts", "voice-api.mjs"],
 ]) {
@@ -1699,6 +1702,188 @@ if (process.argv.includes("--load")) {
   await call("deleteAccount", request("/api/account", "DELETE", { confirm: "DELETE" }, "voice"));
   assert.equal(used("voice", "notes"), 0);
   checks += 18;
+}
+
+// Company response times: nothing is shared without consent, the public average moves by
+// itself, and stopping or deleting removes a candidate's share.
+{
+  const sharing = await import(
+    new URL(`file:///${resolve(generated, "response-sharing.mjs").replaceAll("\\", "/")}`)
+  );
+  const change = async (data, who, status = 200, options) => {
+    const response = await server.api(() =>
+      sharing.changeResponseSharing(request("/api/response-times", "POST", data, who, options)),
+    );
+    assert.equal(response.status, status);
+    checks++;
+    return response.json();
+  };
+  const isSharing = async (who, status = 200) => {
+    const response = await server.api(() =>
+      sharing.responseSharing(request("/api/response-times", "GET", undefined, who)),
+    );
+    assert.equal(response.status, status);
+    return (await response.json()).sharing;
+  };
+  const paytm = async (who = null) =>
+    (await call("companies", request("/api/companies", "GET", undefined, who))).responses.find(
+      (c) => c.company === "Synthetic Pay",
+    );
+  const application = (rejectedOn, from = "automated", extra = {}) => ({
+    ...entry,
+    company: "Synthetic Pay",
+    role: "Product manager",
+    stage: "Rejected",
+    coordinator: "Hidden Recruiter",
+    notes: "hidden private note",
+    rounds: [],
+    interviewed: false,
+    appliedDate: "2026-09-01",
+    lastContact: rejectedOn,
+    nextUpdate: "",
+    events: [
+      { id: "resp-event-1", date: "2026-09-01", title: "Application received", detail: "", from },
+      { id: "resp-event-2", date: rejectedOn, title: "Rejection", detail: "secret detail", from },
+    ],
+    ...extra,
+  });
+  const add = async (data, who) =>
+    (await call("createProcess", request("/api/processes", "POST", data, who), undefined, 201))
+      .process;
+  const enable = { action: "enable", consent: true };
+  const stored = (who) =>
+    sqlite
+      .prepare("SELECT COUNT(*) n FROM response_times WHERE owner_id = ?")
+      .get(`synthetic-user-${who}`).n;
+
+  // Not shared until the owner agrees, and only a signed-in owner on this site can agree.
+  const first = await add(application("2026-10-31"), "rt1");
+  assert.equal(stored("rt1"), 0);
+  assert.equal(await paytm(), undefined);
+  assert.equal(await isSharing("rt1"), false);
+  assert.equal(await isSharing(null, 401), undefined);
+  await change(enable, null, 401);
+  await change({ action: "enable" }, "rt1", 400);
+  await change({ action: "other" }, "rt1", 400);
+  await change(enable, "rt1", 403, { headers: { Origin: "https://hostile.example.test" } });
+  assert.equal(stored("rt1"), 0);
+
+  // Agreeing includes what is already tracked: 60 days, one candidate.
+  await change(enable, "rt1");
+  assert.equal(await isSharing("rt1"), true);
+  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+
+  // Another candidate agrees first, then gets rejected after 90 days: the average is 75.
+  await change(enable, "rt2");
+  const second = await add(application("2026-11-30"), "rt2");
+  const both = await paytm();
+  assert.deepEqual(both.ats, { days: 75, candidates: 2 });
+  assert.equal(both.person, null);
+  assert.deepEqual(both.roles, [
+    { role: "Product manager", candidates: 2, ats: { days: 75, candidates: 2 }, person: null },
+  ]);
+
+  // Visitor, non-contributor, contributor and moderator see the same anonymous numbers.
+  for (const who of [null, "rt3", "t1", "mod"]) {
+    const seen = await paytm(who);
+    assert.deepEqual(seen, both);
+    assert.doesNotMatch(
+      JSON.stringify(seen),
+      /Hidden|hidden|secret|2026-|synthetic-user|@example|resp-event/,
+    );
+  }
+
+  // A person's reply is a separate number, and corrections move the average.
+  await call(
+    "updateProcess",
+    request(`/api/processes/${second.id}`, "PATCH", application("2026-09-11", "person"), "rt2"),
+    second.id,
+  );
+  const split = await paytm();
+  assert.deepEqual(split.ats, { days: 60, candidates: 1 });
+  assert.deepEqual(split.person, { days: 10, candidates: 1 });
+
+  // Imported rejection emails count by themselves, one at a time and with "Add all".
+  const { key } = await (
+    await server.api(() =>
+      imports.changeAddress(request("/api/imports/address", "POST", enable, "rt3")),
+    )
+  ).json();
+  await change(enable, "rt3");
+  const mail = (subject, text, date) =>
+    imports.ingest(
+      key,
+      { from: "Synthetic Pay <no-reply@myworkday.com>", subject, date, text },
+      "forward",
+    );
+  const list = async () =>
+    (
+      await (
+        await server.api(() =>
+          imports.listImports(request("/api/imports", "GET", undefined, "rt3")),
+        )
+      ).json()
+    ).imports;
+  const received = "Thank you for applying to Synthetic Pay for the Product manager position.";
+  const refused =
+    "Thank you for applying to Synthetic Pay for the Product manager position. Unfortunately, we will not be moving forward with your application.";
+  assert.equal(
+    await mail("Application received", received, "Tue, 1 Sep 2026 10:00:00 +0530"),
+    "stored",
+  );
+  assert.equal(
+    await mail("Update on your application", refused, "Mon, 30 Nov 2026 10:00:00 +0530"),
+    "stored",
+  );
+  const [appliedMail, rejectedMail] = await list();
+  for (const item of [appliedMail, rejectedMail])
+    await server.api(() =>
+      imports.handleImport(
+        request(`/api/imports/${item.id}`, "POST", { action: "accept" }, "rt3"),
+        item.id,
+      ),
+    );
+  assert.deepEqual((await paytm()).ats, { days: 75, candidates: 2 });
+  const { processes: mine } = await call(
+    "listProcesses",
+    request("/api/processes", "GET", undefined, "rt3"),
+  );
+  await call(
+    "deleteProcess",
+    request(`/api/processes/${mine[0].id}`, "DELETE", undefined, "rt3"),
+    mine[0].id,
+  );
+  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  await mail("Application received again", received, "Tue, 1 Sep 2026 11:00:00 +0530");
+  await mail("Your application update", refused, "Mon, 30 Nov 2026 11:00:00 +0530");
+  await server.api(() =>
+    imports.acceptAll(request("/api/imports", "POST", { action: "accept-all" }, "rt3")),
+  );
+  assert.deepEqual((await paytm()).ats, { days: 75, candidates: 2 });
+
+  // Stopping removes that candidate at once and later changes stay private.
+  await change({ action: "disable" }, "rt3");
+  assert.equal(stored("rt3"), 0);
+  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  await add(application("2026-11-30"), "rt3");
+  assert.equal(stored("rt3"), 0);
+  // One user cannot change another user's share.
+  await call(
+    "updateProcess",
+    request(`/api/processes/${first.id}`, "PATCH", application("2026-09-02"), "rt2"),
+    first.id,
+    404,
+  );
+  assert.deepEqual((await paytm()).ats, { days: 60, candidates: 1 });
+  await call("deleteAccount", request("/api/account", "DELETE", { confirm: "DELETE" }, "rt1"));
+  assert.equal((await paytm()).ats, null);
+  assert.equal(
+    sqlite
+      .prepare("SELECT COUNT(*) n FROM response_sharing WHERE user_id = ?")
+      .get("synthetic-user-rt1").n,
+    0,
+  );
+  checks += 32;
 }
 
 sqlite.close();

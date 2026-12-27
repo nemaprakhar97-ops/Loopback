@@ -47,6 +47,7 @@ import {
   dueText,
   emptyInterview,
   initials,
+  makeExampleResponses,
   makeExampleReviews,
   makeExamples,
   parseCsv,
@@ -58,10 +59,12 @@ import cover from "./cover.json";
 import { NAV_CSS, NAV_HTML, setupNav } from "@/lib/nav";
 import Directory from "@/components/loopback/directory";
 import CheckIns from "@/components/loopback/checkins";
+import ResponseSharing from "@/components/loopback/response-sharing";
 import EmailImport from "@/components/loopback/email-import";
 import CompanyGroups, { Scale } from "@/components/loopback/company-groups";
 import { stepsFor } from "@/lib/groups";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
+import type { CompanyResponses } from "@/lib/response-times";
 import { companyStats, type CompanyStats } from "@/lib/levels";
 import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
@@ -92,6 +95,11 @@ type Draft = {
   title: string;
   comment: string;
   period: string;
+};
+type CompanyFeed = {
+  minimum: number;
+  companies: CompanyStats[];
+  responses: CompanyResponses[];
 };
 type Profile = { title: string; items: ExperienceReview[] };
 type Report = {
@@ -253,9 +261,10 @@ export default function Home() {
   const [session, setSession] = useState<Session>({ signedIn: false, name: "Your workspace" });
   const [loading, setLoading] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
-  const [companies, setCompanies] = useState<{ minimum: number; companies: CompanyStats[] }>({
+  const [companies, setCompanies] = useState<CompanyFeed>({
     minimum: 3,
     companies: [],
+    responses: [],
   });
   const [shareRounds, includeRounds] = useState(false);
   const [afterSave, setAfterSave] = useState(false);
@@ -309,6 +318,7 @@ export default function Home() {
     detail: "",
     date: dateAt(),
     nextUpdate: "",
+    from: "" as "" | "automated" | "person",
   });
   const [showUpdate, setShowUpdate] = useState(false);
   const [reviewing, setReviewing] = useState<{
@@ -405,7 +415,7 @@ export default function Home() {
       const result = await Promise.allSettled([
         api<Session>("/api/session"),
         api<{ unlocked: boolean; reviews: ExperienceReview[] }>("/api/reviews"),
-        api<{ minimum: number; companies: CompanyStats[] }>("/api/companies"),
+        api<CompanyFeed>("/api/companies"),
       ]);
       if (!live) return;
       if (result[1].status === "fulfilled") applyFeed(result[1].value);
@@ -531,6 +541,7 @@ export default function Home() {
     exampleReviews.map((review) => ({ owner: review.id, review })),
     1,
   );
+  const companiesDemo = !companies.companies.length && !companies.responses.length;
   const myReviewCount = (mode === "demo" ? exampleReviews : reviews).filter((r) => r.mine).length;
   const visibleRecords = records.filter(
     (p) =>
@@ -685,6 +696,7 @@ export default function Home() {
           date: newUpdate.date,
           title: newUpdate.title,
           detail: newUpdate.detail,
+          ...(newUpdate.from ? { from: newUpdate.from } : {}),
         },
       ],
     };
@@ -699,7 +711,7 @@ export default function Home() {
         setProcesses((prev) => prev.map((p) => (p.id === process.id ? process : p)));
       }
       setShowUpdate(false);
-      setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "" });
+      setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "", from: "" });
       notify("Update added to the private timeline.");
     } catch (error) {
       setFormError((error as Error).message);
@@ -983,7 +995,7 @@ export default function Home() {
     setSelectedId(p.id);
     setShowUpdate(false);
     setFormError("");
-    setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "" });
+    setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "", from: "" });
   };
   const p = reviewing?.process;
   const card = (r: ExperienceReview, preview = false) => (
@@ -1237,6 +1249,16 @@ export default function Home() {
                   }}
                 />
               )}
+              {session.signedIn && mode === "real" && (
+                <ResponseSharing
+                  records={processes}
+                  notify={notify}
+                  onChange={(on) => {
+                    track(on ? "responses_shared" : "responses_stopped");
+                    api<CompanyFeed>("/api/companies").then(setCompanies, () => {});
+                  }}
+                />
+              )}
               <div className="metric-grid">
                 {[
                   ["Applications", records.length],
@@ -1456,8 +1478,9 @@ export default function Home() {
                   data={reviews.length ? reviews : exampleReviews}
                   demo={!reviews.length}
                   // Real company scores are open to everyone; examples fill in until there are any.
-                  companies={companies.companies.length ? companies.companies : exampleCompanies}
-                  companiesDemo={!companies.companies.length}
+                  companies={companiesDemo ? exampleCompanies : companies.companies}
+                  responses={companiesDemo ? makeExampleResponses() : companies.responses}
+                  companiesDemo={companiesDemo}
                   companyMinimum={companies.minimum}
                   open={(title, items) => setProfile({ title, items })}
                   route={recruiterRoute}
@@ -1689,6 +1712,19 @@ export default function Home() {
                   />
                 </Field>
               ))}
+              <Field label="Who sent it">
+                <select
+                  className="input"
+                  value={newUpdate.from}
+                  onChange={(e) =>
+                    setNewUpdate({ ...newUpdate, from: e.target.value as typeof newUpdate.from })
+                  }
+                >
+                  <option value="">Not sure, or nobody</option>
+                  <option value="automated">An automated message (ATS)</option>
+                  <option value="person">A person</option>
+                </select>
+              </Field>
               {err}
               <button className="button primary" disabled={busy}>
                 Save update

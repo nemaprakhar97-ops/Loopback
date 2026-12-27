@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import type { ExperienceReview, Interview, Session } from "./types";
 import { identify } from "./auth";
+import { publicResponses, syncResponses } from "./response-sharing";
 import {
   COMPANY_MIN,
   NAMED_MIN,
@@ -246,12 +247,14 @@ export async function createProcess(request: Request): Promise<Response> {
     );
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await db
-    .prepare(
-      "INSERT INTO interviews (id, owner_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(id, owner, JSON.stringify(clean), now, now)
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO interviews (id, owner_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+      )
+      .bind(id, owner, JSON.stringify(clean), now, now),
+    ...syncResponses(owner, [{ ...clean, id }]),
+  ]);
   return json({ process: { ...clean, id, createdAt: now, updatedAt: now } }, 201);
 }
 export async function updateProcess(request: Request, id: string): Promise<Response> {
@@ -260,10 +263,13 @@ export async function updateProcess(request: Request, id: string): Promise<Respo
   const existing = await ownedInterview(id, owner);
   const clean = validateInterview({ ...existing, ...changes, id: existing.id });
   const now = new Date().toISOString();
-  await database()
-    .prepare("UPDATE interviews SET payload = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
-    .bind(JSON.stringify(clean), now, id, owner)
-    .run();
+  const db = database();
+  await db.batch([
+    db
+      .prepare("UPDATE interviews SET payload = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
+      .bind(JSON.stringify(clean), now, id, owner),
+    ...syncResponses(owner, [{ ...clean, id }]),
+  ]);
   return json({ process: { ...clean, id, createdAt: existing.createdAt, updatedAt: now } });
 }
 export async function deleteProcess(request: Request, id: string): Promise<Response> {
@@ -279,6 +285,7 @@ export async function deleteProcess(request: Request, id: string): Promise<Respo
       )
       .bind(id, owner),
     db.prepare("DELETE FROM reviews WHERE process_id = ? AND owner_id = ?").bind(id, owner),
+    db.prepare("DELETE FROM response_times WHERE process_id = ? AND owner_id = ?").bind(id, owner),
     db.prepare("DELETE FROM interviews WHERE id = ? AND owner_id = ?").bind(id, owner),
   ]);
   return json({ ok: true });
@@ -319,7 +326,7 @@ export async function listReviews(request: Request): Promise<Response> {
   return json({ unlocked: true, namedMinimum: NAMED_MIN, reviews });
 }
 
-/** Company-level hiring scores. Public, so a visitor gets value before contributing. */
+/** Company-level hiring scores and response times. Public, so a visitor gets value before contributing. */
 export async function companies(): Promise<Response> {
   const result = await database()
     .prepare(
@@ -331,6 +338,7 @@ export async function companies(): Promise<Response> {
     companies: companyStats(
       result.results.map((row) => ({ owner: row.owner_id, review: review(row) })),
     ),
+    responses: await publicResponses(),
   });
 }
 /** Rounds as they appear in a shared review: no time spent and no interviewer profile links. */
@@ -687,6 +695,8 @@ const actions = [
   "nudge_shown",
   "nudge_saved",
   "nudge_dismissed",
+  "responses_shared",
+  "responses_stopped",
 ];
 async function fingerprint(value: string) {
   const bytes = await crypto.subtle.digest(
@@ -828,6 +838,8 @@ export async function deleteAccount(request: Request): Promise<Response> {
       .bind(owner),
     db.prepare("DELETE FROM reports WHERE owner_id = ?").bind(owner),
     db.prepare("DELETE FROM reviews WHERE owner_id = ?").bind(owner),
+    db.prepare("DELETE FROM response_times WHERE owner_id = ?").bind(owner),
+    db.prepare("DELETE FROM response_sharing WHERE user_id = ?").bind(owner),
     db.prepare("DELETE FROM interviews WHERE owner_id = ?").bind(owner),
     db.prepare("DELETE FROM manager_reviews WHERE owner = ?").bind(owner),
     db.prepare("DELETE FROM email_imports WHERE owner_id = ?").bind(owner),

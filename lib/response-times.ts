@@ -1,0 +1,159 @@
+// How long companies take to answer, from tracked applications. Two separate numbers:
+//
+// - ATS rejection: days from applying to an automatic rejection. The hiring system's
+//   speed, not a recruiter's.
+// - HR communication: days from applying to the first message written by a person.
+//
+// Pure functions, shared by the server, the UI and tests. Only the company, the role and
+// the day counts ever leave a private tracker, and only after the owner agrees.
+import { companyKey } from "./email-import";
+import { stepsFor } from "./groups";
+import { daysBetween } from "./tracker";
+import type { Interview } from "./types";
+
+/** Longer waits are almost certainly a wrong date or a mismatched email. */
+export const MAX_DAYS = 730;
+const NO_ROLE = "Role not stated";
+
+export interface ResponseTime {
+  company: string;
+  /** Empty when the role is not known: it still counts for the company. */
+  role: string;
+  atsDays: number | null;
+  personDays: number | null;
+}
+
+const isRejection = (title: string) => /\breject(ed|ion)\b/i.test(title);
+const isApplication = (title: string) =>
+  /^(application received|you applied|applied)$/i.test(title);
+const keyOf = (value: string) =>
+  companyKey(value) || value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+const roleKey = (value: string) =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}+#]+/gu, " ")
+    .trim();
+
+/** What one application adds to its company's response times, or null when nothing can be measured. */
+export function responseTimeFor(process: Interview): ResponseTime | null {
+  const company = process.company.trim();
+  if (process.isDemo || !company || company === "Unknown company") return null;
+  const steps = stepsFor(process);
+  const start = process.appliedDate || steps.find((s) => isApplication(s.title))?.date;
+  if (!start) return null;
+  const after = steps.filter((s) => s.date >= start && !isApplication(s.title));
+  const within = (date?: string) => {
+    if (!date) return null;
+    const days = daysBetween(start, date);
+    return days <= MAX_DAYS ? days : null;
+  };
+  const person = after.find((s) => s.from === "person");
+  const auto = after.find((s) => s.from === "automated" && isRejection(s.title));
+  // Once a person has been in touch, or an interview took place, an automatic
+  // rejection only delivers a person's decision. It is not an ATS screen.
+  const screened = auto && !process.interviewed && !(person && person.date <= auto.date);
+  const atsDays = screened ? within(auto.date) : null;
+  const personDays = within(person?.date);
+  if (atsDays === null && personDays === null) return null;
+  const role = process.role.trim();
+  return { company, role: role === NO_ROLE ? "" : role, atsDays, personDays };
+}
+
+/** True for a rejected application that cannot be measured (no date, or sender not known). */
+export function unmeasuredRejection(process: Interview): boolean {
+  const rejected =
+    process.stage === "Rejected" || (process.events || []).some((e) => isRejection(e.title));
+  return rejected && !responseTimeFor(process);
+}
+
+export interface Average {
+  days: number;
+  /** Different candidates behind the number. */
+  candidates: number;
+}
+export interface Responses {
+  candidates: number;
+  ats: Average | null;
+  person: Average | null;
+}
+export interface RoleResponses extends Responses {
+  role: string;
+}
+export interface CompanyResponses extends Responses {
+  key: string;
+  company: string;
+  roles: RoleResponses[];
+}
+
+export interface OwnedResponse extends ResponseTime {
+  owner: string;
+}
+
+const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+
+/** Every candidate counts once: their own applications are averaged first. */
+function average(rows: OwnedResponse[], pick: (r: OwnedResponse) => number | null): Average | null {
+  const byOwner = new Map<string, number[]>();
+  for (const row of rows) {
+    const days = pick(row);
+    if (days !== null) byOwner.set(row.owner, [...(byOwner.get(row.owner) || []), days]);
+  }
+  if (!byOwner.size) return null;
+  return { days: Math.round(mean([...byOwner.values()].map(mean))), candidates: byOwner.size };
+}
+
+function summarise(rows: OwnedResponse[]): Responses {
+  return {
+    candidates: new Set(rows.map((r) => r.owner)).size,
+    ats: average(rows, (r) => r.atsDays),
+    person: average(rows, (r) => r.personDays),
+  };
+}
+
+function groupBy<T>(rows: T[], key: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const k = key(row);
+    if (!k) continue;
+    const group = groups.get(k);
+    if (group) group.push(row);
+    else groups.set(k, [row]);
+  }
+  return groups;
+}
+
+/** The most used spelling; the shortest one on a tie ("HSBC" rather than "HSBC Bank"). */
+function spelling(values: string[]) {
+  const counts = new Map<string, number>();
+  for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+  return [...counts].sort(
+    (a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]),
+  )[0][0];
+}
+
+const mostCandidates = (a: Responses, b: Responses) => b.candidates - a.candidates;
+
+/** One summary per company, with a line per role. Most candidates first. */
+export function companyResponses(rows: OwnedResponse[]): CompanyResponses[] {
+  return [...groupBy(rows, (r) => keyOf(r.company))]
+    .map(([key, items]) => ({
+      key,
+      company: spelling(items.map((r) => r.company)),
+      ...summarise(items),
+      roles: [...groupBy(items, (r) => roleKey(r.role)).values()]
+        .map((same) => ({ role: spelling(same.map((r) => r.role)), ...summarise(same) }))
+        .sort((a, b) => mostCandidates(a, b) || a.role.localeCompare(b.role)),
+    }))
+    .sort((a, b) => mostCandidates(a, b) || a.company.localeCompare(b.company));
+}
+
+/** Matches a company's review scores to its response times, whatever the spelling. */
+export const responseKey = keyOf;
+
+/** "12 days", "2 months", "2.5 months". */
+export function waitText(days: number): string {
+  if (days === 0) return "Same day";
+  if (days < 45) return `${days} ${days === 1 ? "day" : "days"}`;
+  return `${Math.round((days / 30.4) * 2) / 2} months`;
+}

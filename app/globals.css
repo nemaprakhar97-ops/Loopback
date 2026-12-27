@@ -4281,3 +4281,112 @@ button.import-wizard-title:focus-visible {
   font-size: 13px;
   color: #6f6787;
 }
+
+/* Company response times: ATS rejection and HR communication as two separate bars. */
+.resp8 {
+  margin: 10px 0 18px;
+}
+.resp8-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 10px;
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+.resp8-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 3px;
+}
+.resp8-row b {
+  color: #272435;
+}
+.resp8-bar {
+  grid-column: 1/-1;
+  height: 10px;
+  border-radius: 4px;
+  background: #f1eff7;
+}
+.resp8-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+.resp8-ats .resp8-key,
+.resp8-ats .resp8-bar i {
+  background: #7961c9;
+}
+.resp8-person .resp8-key,
+.resp8-person .resp8-bar i {
+  background: #1a8f6d;
+}
+.profiles8 .resp8-row small {
+  grid-column: 1/-1;
+  font-weight: 400;
+  font-size: 13px;
+}
+.resp8-roles h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: #645879;
+}
+.resp8-roles ul,
+.resp-share ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.resp8-roles li,
+.resp-share li {
+  padding: 7px 0;
+  border-top: 1px solid #eeeaf8;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.resp8-roles li span,
+.resp-share li span {
+  display: block;
+  color: #554f66;
+}
+.resp8-roles summary,
+.resp-share summary {
+  padding: 8px 0;
+  color: #5942a0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.resp8-note {
+  font-size: 14px;
+  color: #554f66;
+}
+.resp-share {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 18px;
+  border: 1px solid #e1deec;
+  border-radius: 18px;
+  background: white;
+}
+.resp-share > * {
+  max-width: 100%;
+  margin: 0;
+}
+.resp-share h2 {
+  font-size: 19px;
+}
+.resp-share details {
+  width: 100%;
+}
+.resp-share details ul {
+  max-height: 440px;
+  overflow-y: auto;
+}
+.resp-share .hint {
+  font-size: 13px;
+  color: #6f6787;
+}

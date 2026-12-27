@@ -11,6 +11,8 @@ import {
   type RecruiterProfile,
   type Sentiment,
 } from "@/lib/recruiters";
+import { responseKey, type CompanyResponses } from "@/lib/response-times";
+import ResponseBars from "./response-bars";
 
 type Tab = "Individual" | "HR agency" | "Company" | "Interviewer";
 type Item = {
@@ -263,54 +265,88 @@ function RecruiterDetail({
   );
 }
 
+/** A full bar stands for at least this many days, so a short wait looks short. */
+const BAR_DAYS = 90;
+
 function Companies({
   list,
+  responses,
   demo,
   q,
   minimum,
   openCompany,
 }: {
   list: CompanyStats[];
+  responses: CompanyResponses[];
   demo: boolean;
   q: string;
   minimum: number;
   openCompany: (company: string) => void;
 }) {
-  const shown = list.filter((c) => norm(c.company).includes(norm(q)));
+  // One card per company: response times from trackers, review scores, or both.
+  const cards = new Map<
+    string,
+    { company: string; stats?: CompanyStats; times?: CompanyResponses }
+  >();
+  for (const times of responses) cards.set(times.key, { company: times.company, times });
+  for (const stats of list) {
+    const key = responseKey(stats.company);
+    cards.set(key, { company: stats.company, ...cards.get(key), stats });
+  }
+  const shown = [...cards.values()].filter((c) => norm(c.company).includes(norm(q)));
+  const scale = Math.max(
+    BAR_DAYS,
+    ...responses.flatMap((r) => [r.ats?.days ?? 0, r.person?.days ?? 0]),
+  );
   return (
     <>
       <div className="profiles8">
-        {shown.map((c) => (
-          <article key={c.company}>
-            <small>
-              {demo ? "Fictional · " : ""}
-              {c.reviews} {c.reviews === 1 ? "review" : "reviews"} from {c.contributors}{" "}
-              {c.contributors === 1 ? "person" : "people"}
-              {c.contributors < 5 ? " · Small sample" : ""}
-            </small>
-            <h2>
-              <button onClick={() => openCompany(c.company)}>{c.company}</button>
-            </h2>
-            <p>HR communication · {c.rating.toFixed(1)} / 5</p>
-            {rateMeter("Ended in silence", c.silenceRate, true)}
-            {rateMeter("Told the decision", c.decisionRate)}
-            {rateMeter("Updates on time", c.onTimeRate)}
-            {rateMeter("Feedback given", c.feedbackRate)}
-            <button className="button secondary" onClick={() => openCompany(c.company)}>
-              Read candidate reviews
-            </button>
-          </article>
-        ))}
+        {shown.map(({ company, stats, times }) => {
+          const smallest = Math.min(stats?.contributors ?? 5, times?.candidates ?? 5);
+          return (
+            <article key={company}>
+              <small>
+                {demo ? "Fictional · " : ""}
+                {[
+                  times && plural(times.candidates, "candidate") + " tracked",
+                  stats &&
+                    `${plural(stats.reviews, "review")} from ${plural(stats.contributors, "person", "people")}`,
+                  smallest < 5 && "Small sample",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+              <h2>
+                {stats ? (
+                  <button onClick={() => openCompany(stats.company)}>{company}</button>
+                ) : (
+                  company
+                )}
+              </h2>
+              {times && <ResponseBars data={times} scale={scale} />}
+              {stats && (
+                <>
+                  <p>Review score · {stats.rating.toFixed(1)} / 5</p>
+                  {rateMeter("Ended in silence", stats.silenceRate, true)}
+                  {rateMeter("Told the decision", stats.decisionRate)}
+                  {rateMeter("Updates on time", stats.onTimeRate)}
+                  {rateMeter("Feedback given", stats.feedbackRate)}
+                  <button className="button secondary" onClick={() => openCompany(stats.company)}>
+                    Read candidate reviews
+                  </button>
+                </>
+              )}
+            </article>
+          );
+        })}
       </div>
       {!shown.length && (
         <div className="access-note">
           {q
-            ? "No company matches yet. Scores appear once " +
-              minimum +
-              " people have shared a review."
-            : "No company has enough reviews yet. Scores appear once " +
-              minimum +
-              " people have shared a review."}
+            ? "No company matches yet."
+            : "No company has shared response times or enough reviews yet."}{" "}
+          Response times appear as soon as one candidate shares theirs, and review scores once{" "}
+          {minimum} people have shared a review.
         </div>
       )}
     </>
@@ -404,6 +440,7 @@ export default function Directory({
   open,
   demo,
   companies,
+  responses,
   companiesDemo,
   companyMinimum,
   route,
@@ -414,6 +451,7 @@ export default function Directory({
   open: (title: string, items: Review[]) => void;
   demo: boolean;
   companies: CompanyStats[];
+  responses: CompanyResponses[];
   companiesDemo: boolean;
   companyMinimum: number;
   /** Set when the URL names one recruiter or agency: shows its detail page. */
@@ -421,7 +459,14 @@ export default function Directory({
   renderReview: (r: Review) => ReactNode;
   contribute: () => void;
 }) {
-  const [type, choose] = useState<Tab>(route?.kind === "agency" ? "HR agency" : "Individual"),
+  const [type, choose] = useState<Tab>(
+      route?.kind === "agency"
+        ? "HR agency"
+        : // Real company numbers come before fictional recruiter examples.
+          !route && demo && !companiesDemo
+          ? "Company"
+          : "Individual",
+    ),
     [q, query] = useState("");
   if (route)
     return (
@@ -461,7 +506,7 @@ export default function Directory({
     <div className="dir8">
       <div className="dirHead">
         <div className="seg8" role="group" aria-label="Show reviews of">
-          {(["Individual", "HR agency"] as Tab[]).map((t) => (
+          {(["Individual", "HR agency", "Company"] as Tab[]).map((t) => (
             <button type="button" key={t} aria-pressed={type === t} onClick={() => pick(t)}>
               {t}
             </button>
@@ -489,21 +534,30 @@ export default function Directory({
       </div>
       <div className="more8" role="group" aria-label="Other views">
         <span>Also see</span>
-        {(["Company", "Interviewer"] as Tab[]).map((t) => (
-          <button type="button" key={t} aria-pressed={type === t} onClick={() => pick(t)}>
-            {t === "Company" ? "Company scores" : "Interviewers"}
-          </button>
-        ))}
+        <button
+          type="button"
+          aria-pressed={type === "Interviewer"}
+          onClick={() => pick("Interviewer")}
+        >
+          Interviewers
+        </button>
       </div>
       {type === "Company" ? (
         <>
           <p>
-            {companiesDemo ? "Fictional examples only · " : "Open to everyone · "}How companies
-            treat candidates, from self-reported reviews. A company appears once {companyMinimum}{" "}
-            different people have shared a review.
+            {companiesDemo ? "Fictional examples only · " : "Open to everyone · "}How long companies
+            take to answer, measured from candidates&apos; own trackers, and how they treat
+            candidates, from self-reported reviews.
+          </p>
+          <p className="resp8-note">
+            <b>ATS rejection</b> is the wait from applying to an automatic rejection. A slow one is
+            the company&apos;s system, not its recruiters. <b>HR communication</b> is the wait until
+            a person first wrote. Shorter bars are better. Review scores appear once{" "}
+            {companyMinimum} different people have shared a review.
           </p>
           <Companies
             list={companies}
+            responses={responses}
             demo={companiesDemo}
             q={q}
             minimum={companyMinimum}

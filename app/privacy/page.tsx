@@ -10,7 +10,7 @@ export default function Privacy() {
         ← Back to Loopback
       </a>
       <h1>Privacy policy</h1>
-      <p className="legal-note">Last updated 22 December 2026</p>
+      <p className="legal-note">Last updated 27 December 2026</p>
       <p>
         Loopback is an independent, non-commercial community project by Prakhar Nema that helps job
         seekers track hiring processes and share their experiences. This page explains what Loopback
@@ -63,13 +63,21 @@ export default function Privacy() {
       <ul>
         <li>Your tracker, notes, dates and time logs are private to you.</li>
         <li>
+          <b>Company response times (only if you agree):</b> for each application in your tracker,
+          the company, the role, and the number of days until an automatic rejection or until a
+          person first wrote are added to public company averages. We show you the list first. After
+          you agree, new ones are added automatically until you stop, which removes yours at once.
+          Your name, dates, notes, emails and recruiter names are never part of it. An average can
+          come from one candidate, and we show how many it is based on.
+        </li>
+        <li>
           A review is shared only after you preview it and confirm. Reviews are shown without your
           name or email, but what you write could still identify you, so please check before you
           share.
         </li>
         <li>
           A named recruiter, interviewer or manager is shown only after enough different people have
-          reviewed them. Company-level scores are public.
+          reviewed them. Company-level scores and response times are public.
         </li>
         <li>
           The site moderator can see shared reviews, reports and feedback to keep the community

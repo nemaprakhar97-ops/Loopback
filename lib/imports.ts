@@ -10,6 +10,7 @@ import {
   type JsonObject,
 } from "./backend/validation";
 import { body, database, json, user } from "./server";
+import { syncResponses } from "./response-sharing";
 import {
   applyImport,
   classifyEmail,
@@ -378,6 +379,7 @@ async function acceptImport(request: Request, id: string, input: JsonObject): Pr
       db
         .prepare("UPDATE interviews SET payload = ?, updated_at = ? WHERE id = ? AND owner_id = ?")
         .bind(JSON.stringify(clean), now, target.id, owner),
+      ...syncResponses(owner, [{ ...clean, id: target.id }]),
       db.prepare("DELETE FROM email_imports WHERE id = ? AND owner_id = ?").bind(id, owner),
     ]);
     return json({
@@ -398,6 +400,7 @@ async function acceptImport(request: Request, id: string, input: JsonObject): Pr
         "INSERT INTO interviews (id, owner_id, payload, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
       )
       .bind(processId, owner, JSON.stringify(clean), now, now),
+    ...syncResponses(owner, [{ ...clean, id: processId }]),
     db.prepare("DELETE FROM email_imports WHERE id = ? AND owner_id = ?").bind(id, owner),
   ]);
   return json(
@@ -505,6 +508,8 @@ export async function acceptAll(request: Request): Promise<Response> {
             .bind(JSON.stringify(payload), now, id, owner),
     );
   }
+  const touched = records.filter((r) => created.has(r.id) || changed.has(r.id));
+  if (touched.length) statements.push(...syncResponses(owner, touched));
   for (const id of done)
     statements.push(
       db.prepare("DELETE FROM email_imports WHERE id = ? AND owner_id = ?").bind(id, owner),
@@ -515,7 +520,7 @@ export async function acceptAll(request: Request): Promise<Response> {
     created: created.size,
     updated: [...changed].filter((id) => !created.has(id)).length,
     left: chosen.length - done.length,
-    processes: records.filter((r) => created.has(r.id) || changed.has(r.id)),
+    processes: touched,
   });
 }
 

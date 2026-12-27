@@ -2,6 +2,13 @@
 
 Every product, privacy, hosting and business decision, newest first. Dates are India time. Add an entry whenever a decision is made or changed, and say what it replaces. Code changes are listed in [CHANGELOG.md](../CHANGELOG.md); money ideas in [monetisation.md](monetisation.md).
 
+## 2026-12-27
+
+- **Companies show how long they take to answer, measured from trackers** (Prakhar). Rejections already in candidates' trackers build a public record per company and per role, for example "Paytm, Product manager: automated rejection in about 2 months". Averages move by themselves: 2 months and 3 months make 2.5. Every company also has one overall figure across its roles.
+- **ATS rejection and HR communication are two separate bars** (Prakhar). A slow hiring system must not be blamed on HR. ATS rejection counts days from applying to an automatic rejection when nobody had been in touch and no interview took place. HR communication counts days from applying to the first message a person wrote, rejection or not. Neither is attached to a named recruiter.
+- **Averages show from the first candidate** (from Prakhar's example), with the number of candidates beside them. Each candidate counts once per company and per role, so many applications by one person can't outweigh others. Review scores still need 3 people.
+- **Sharing needs one agreement, then it is automatic** (built this way under the private-by-default rule; Prakhar is asked to confirm, and the alternative is automatic for everyone). The candidate sees the exact list first. Only company, role and day counts leave the tracker; stopping removes them at once. Replaces "import timings stay private" from 2026-12-17.
+
 ## 2026-12-22
 
 - **The tracker asks about interviews every time it opens** (PR 25, Prakhar). A signed-in person who opens the tracker gets a pop-up about an interview already in it: who took it, how they behaved and what happened. It goes one interview at a time and leads into the normal review with its preview and consent. It asks only where an interview took place or was arranged, never about plain applications, and stops once that interview is reviewed. "It hasn't happened yet" waits 3 days and "Don't ask about this one" stops for good, both remembered in that browser only. Answers are saved to the private tracker, and naming interviewers in a shared review stays off until ticked. Signed-out visitors keep the sign-up pop-up, so the two never meet.
