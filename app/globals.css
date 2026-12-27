@@ -4128,7 +4128,9 @@ button.import-wizard-title:focus-visible {
 .voice-filled h3 {
   font-size: 16px;
 }
-.voice-person {
+/* Finding a named person's LinkedIn profile, inside any form that names one. */
+.finder {
+  grid-column: 1 / -1;
   border: 1px solid #e6e1f5;
   border-radius: 12px;
   background: #fff;
@@ -4138,44 +4140,49 @@ button.import-wizard-title:focus-visible {
   gap: 8px;
   min-width: 0;
 }
-.voice-person legend {
-  float: left; /* keeps a wrapped question inside the box */
-  width: 100%;
-  font-weight: 600;
-  padding: 0 4px;
+.finder p {
+  margin: 0;
 }
-.voice-match {
+.finder small {
+  display: block;
+  color: #6f6787;
+  font-weight: 400;
+}
+.finder-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.finder-links .subtle-link {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+}
+.finder-match .button {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  display: block;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.finder-match {
   display: flex;
   gap: 10px;
   align-items: center;
   justify-content: space-between;
 }
-.voice-match label {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 40px;
-  min-width: 0;
-  cursor: pointer;
-}
-.voice-match label > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.voice-match small {
-  display: block;
-  color: #6f6787;
-}
-.voice-match .subtle-link {
+.finder-match .subtle-link {
   flex: none;
 }
-.voice-manual {
+.finder-manual {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   align-items: flex-end;
 }
-.voice-manual label {
+.finder-manual label {
   flex: 1 1 200px;
   min-width: 0;
   font-size: 13px;

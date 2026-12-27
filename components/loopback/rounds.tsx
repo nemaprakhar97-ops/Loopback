@@ -1,3 +1,6 @@
+import type { Dispatch, SetStateAction } from "react";
+import { linkPerson } from "@/lib/voice";
+import ProfileFinder from "./profile-finder";
 import {
   KINDS,
   QUALITY,
@@ -103,7 +106,15 @@ export function RoundSummary({
     </div>
   );
 }
-export default function Entry({ p, set }: { p: Interview; set: (p: Interview) => void }) {
+export default function Entry({
+  p,
+  set,
+}: {
+  p: Interview;
+  set: Dispatch<SetStateAction<Interview | null>>;
+}) {
+  // An updater, because a profile search finishes while the form is being edited.
+  const link = (key: string) => (url: string) => set((now) => now && linkPerson(now, key, url));
   const update = (v: Partial<Interview>) => set({ ...p, ...v });
   const rows = p.rounds || [],
     quick = !!p.quick;
@@ -120,7 +131,6 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
       | "appliedDate"
       | "lastContact"
       | "nextUpdate"
-      | "linkedinUrl"
       | "source",
     label: string,
     type = "text",
@@ -179,6 +189,13 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
         {field("role", "Role *")}
         {field("coordinator", "Recruiter / HR name")}
         {field("agency", "HR agency, if any")}
+        <ProfileFinder
+          name={p.coordinator}
+          company={p.agency || p.company}
+          as="HR contact"
+          url={p.linkedinUrl}
+          onChange={link("hr")}
+        />
         <Rating
           label="HR communication"
           value={p.hrRating || 0}
@@ -238,7 +255,6 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
           {pick("Communication channel", CHANNELS, p.channel, (v) =>
             update({ channel: v as Interview["channel"] }),
           )}
-          {field("linkedinUrl", "Recruiter LinkedIn URL")}
           {field("lastContact", "Last contact", "date")}
           {field("nextUpdate", "Next update", "date")}
         </div>
@@ -266,14 +282,13 @@ export default function Entry({ p, set }: { p: Interview; set: (p: Interview) =>
                       onChange={(e) => member(i, j, { name: e.target.value })}
                     />
                   </label>
-                  <label>
-                    Interviewer LinkedIn URL (private)
-                    <input
-                      className="input"
-                      value={m.linkedinUrl || ""}
-                      onChange={(e) => member(i, j, { linkedinUrl: e.target.value })}
-                    />
-                  </label>
+                  <ProfileFinder
+                    name={m.name}
+                    company={p.company}
+                    as={`round ${i + 1} interviewer`}
+                    url={m.linkedinUrl || ""}
+                    onChange={link(`${i}.${j}`)}
+                  />
                   <Rating
                     label="Interviewer rating"
                     value={m.rating}

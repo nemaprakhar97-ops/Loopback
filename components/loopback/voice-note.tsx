@@ -1,19 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Mic, Square, Upload } from "lucide-react";
 import type { Interview } from "@/lib/types";
 import {
   MAX_SECONDS,
   MAX_TRANSCRIPT,
   linkPerson,
-  linkedInSearchUrl,
   missing,
   namedPeople,
-  type NamedPerson,
-  type PersonMatch,
   type VoiceDetails,
 } from "@/lib/voice";
 import { RATE, encodeWav, splitPoints } from "@/lib/wav";
 import { dateAt } from "./data";
+import ProfileFinder from "./profile-finder";
 
 async function post<T>(path: string, body: string, type = "application/json"): Promise<T> {
   const response = await fetch(path, {
@@ -276,110 +274,6 @@ export default function VoiceNote({
   );
 }
 
-type Search = { searched: boolean; matches: PersonMatch[] };
-// Searches are limited per day, so changing "Save to" must not repeat one.
-const searches = new Map<string, Promise<Search>>();
-function findPerson(name: string, company: string): Promise<Search> {
-  const key = JSON.stringify([name, company]);
-  let search = searches.get(key);
-  if (!search) {
-    search = post<Search>("/api/people", JSON.stringify({ name, company }));
-    search.catch(() => searches.delete(key));
-    searches.set(key, search);
-  }
-  return search;
-}
-
-function Person({
-  person,
-  picked,
-  onPick,
-}: {
-  person: NamedPerson;
-  picked: string;
-  onPick: (url: string) => void;
-}) {
-  const [found, setFound] = useState<PersonMatch[] | null>(null);
-  const [searched, setSearched] = useState(false);
-  useEffect(() => {
-    let live = true;
-    findPerson(person.name, person.company)
-      .then((r) => {
-        if (!live) return;
-        setSearched(r.searched);
-        setFound(r.matches);
-      })
-      .catch(() => live && setFound([]));
-    return () => {
-      live = false;
-    };
-  }, [person.name, person.company]);
-  const other = !!picked && !found?.some((m) => m.url === picked);
-  return (
-    <fieldset className="voice-person">
-      <legend>
-        Which {person.name} is your {person.as}?
-      </legend>
-      {!found && <p role="status">Searching LinkedIn profiles…</p>}
-      {found?.map((m) => (
-        <div className="voice-match" key={m.url}>
-          <label>
-            <input
-              type="radio"
-              name={"person-" + person.key}
-              checked={picked === m.url}
-              onChange={() => onPick(m.url)}
-            />
-            <span>
-              <b>{m.name}</b>
-              {m.headline && <small>{m.headline}</small>}
-            </span>
-          </label>
-          <a className="subtle-link" href={m.url} target="_blank" rel="noreferrer">
-            View
-          </a>
-        </div>
-      ))}
-      {!!found?.length && (
-        <div className="voice-match">
-          <label>
-            <input
-              type="radio"
-              name={"person-" + person.key}
-              checked={!picked}
-              onChange={() => onPick("")}
-            />
-            <span>None of these, or not sure</span>
-          </label>
-        </div>
-      )}
-      {found && !found.length && searched && <p>No profile found for this name.</p>}
-      {found && (
-        <div className="voice-manual">
-          <a
-            className="button secondary"
-            href={linkedInSearchUrl(person.name, person.company)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Find on LinkedIn ↗
-          </a>
-          <label>
-            Paste their profile link
-            <input
-              className="input"
-              type="url"
-              placeholder="https://www.linkedin.com/in/…"
-              value={other ? picked : ""}
-              onChange={(e) => onPick(e.target.value.trim())}
-            />
-          </label>
-        </div>
-      )}
-    </fieldset>
-  );
-}
-
 /** Shown above the filled form: what was heard, where it goes, and who the people are. */
 export function VoiceFilled({
   entry,
@@ -397,7 +291,8 @@ export function VoiceFilled({
   options: Interview[];
   target: string;
   onTarget: (id: string) => void;
-  onChange: (next: Interview) => void;
+  /** Takes an updater: two searches can finish at the same moment. */
+  onChange: Dispatch<SetStateAction<Interview | null>>;
   onRedo: () => void;
 }) {
   // Fixed when the note is applied, so editing a name below doesn't restart the search.
@@ -429,11 +324,14 @@ export function VoiceFilled({
         </label>
       )}
       {people.map((person) => (
-        <Person
+        <ProfileFinder
           key={person.key}
-          person={person}
-          picked={urlOf(person.key)}
-          onPick={(url) => onChange(linkPerson(entry, person.key, url))}
+          name={person.name}
+          company={person.company}
+          as={person.as}
+          url={urlOf(person.key)}
+          onChange={(url) => onChange((p) => p && linkPerson(p, person.key, url))}
+          startNow
         />
       ))}
       <details>

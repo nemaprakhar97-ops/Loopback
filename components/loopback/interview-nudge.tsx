@@ -3,6 +3,7 @@ import { Mic, Star } from "lucide-react";
 import { MANNERS, type Interview, type Interviewer } from "@/lib/types";
 import { blankInterviewer, hasInterviewer, recordAnswer } from "@/lib/nudge";
 import { RoundSummary } from "./rounds";
+import ProfileFinder from "./profile-finder";
 import { dateAt } from "./data";
 
 export type NudgeChanges = NonNullable<ReturnType<typeof recordAnswer>>;
@@ -36,7 +37,7 @@ export default function InterviewNudge({
   const recorded = hasInterviewer(process);
   const changes = recordAnswer(process, people, story, dateAt());
   const edit = (i: number, v: Partial<Interviewer>) =>
-    setPeople(people.map((m, j) => (i === j ? { ...m, ...v } : m)));
+    setPeople((now) => now.map((m, j) => (i === j ? { ...m, ...v } : m)));
 
   async function finish(review: boolean) {
     setBusy(true);
@@ -79,6 +80,13 @@ export default function InterviewNudge({
                 maxLength={100}
                 value={m.name}
                 onChange={(e) => edit(i, { name: e.target.value })}
+              />
+              <ProfileFinder
+                name={m.name}
+                company={process.company}
+                as="interviewer"
+                url={m.linkedinUrl || ""}
+                onChange={(linkedinUrl) => edit(i, { linkedinUrl })}
               />
               <div className="nudge-stars" role="radiogroup" aria-label="Rate this interviewer">
                 {[1, 2, 3, 4, 5].map((n) => (

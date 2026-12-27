@@ -356,6 +356,8 @@ export interface PersonMatch {
   name: string;
   headline: string;
   url: string;
+  /** The full name matches and the result mentions the company. */
+  sure: boolean;
 }
 
 /** LinkedIn's own search page. It opens in the candidate's browser, under their account. */
@@ -387,9 +389,12 @@ const plain = (value: unknown, max: number) =>
 export function profileMatches(
   results: unknown,
   name: string,
+  company: string,
   profileUrl: (value: string) => string,
 ): PersonMatch[] {
-  const wanted = name.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{M}']+/gu) || [];
+  const wanted = words(name);
+  const employer = companyKey(company);
   const found = new Map<string, PersonMatch & { hits: number }>();
   for (const item of Array.isArray(results) ? results : []) {
     const r = record(item);
@@ -405,15 +410,21 @@ export function profileMatches(
     const [who, ...rest] = title.split(/\s+[-–|]\s+/);
     if (!who) continue;
     const lower = who.toLowerCase();
+    const parts = new Set(words(who));
     found.set(url, {
       url,
       name: who,
       headline: rest.join(" · ") || plain(r.description, 140),
       hits: wanted.filter((part) => lower.includes(part)).length,
+      sure:
+        wanted.length > 1 &&
+        wanted.every((part) => parts.has(part)) &&
+        employer.length > 2 &&
+        companyKey(`${rest.join(" ")} ${plain(r.description, 400)}`).includes(employer),
     });
   }
   return [...found.values()]
-    .sort((a, b) => b.hits - a.hits)
+    .sort((a, b) => Number(b.sure) - Number(a.sure) || b.hits - a.hits)
     .slice(0, 5)
-    .map(({ name, headline, url }) => ({ name, headline, url }));
+    .map(({ hits: _hits, ...match }) => match);
 }

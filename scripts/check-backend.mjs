@@ -1632,6 +1632,7 @@ if (process.argv.includes("--load")) {
         name: "Synthetic Person",
         headline: "Recruiter · Synthetic Bank",
         url: "https://www.linkedin.com/in/synthetic-person",
+        sure: false,
       },
     ]);
     assert.equal(fetched[0].hostname, "api.search.brave.com");

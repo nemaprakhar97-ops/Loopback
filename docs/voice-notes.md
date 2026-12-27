@@ -25,7 +25,9 @@ A two-minute note should use roughly 300 to 400 neurons, so the free plan covers
 
 LinkedIn's [API terms](https://developer.linkedin.com/legal/api-terms-of-use) forbid scraping, and no open LinkedIn API finds people by name. So Loopback never contacts LinkedIn. It searches the web for `site:linkedin.com/in <name> <company>` through [Brave Search](https://api-dashboard.search.brave.com/documentation/pricing), and keeps only the profile link the candidate picks. Brave's terms forbid storing its results.
 
-Without a key, each person shows a "Find on LinkedIn" button (LinkedIn's own search, in the candidate's own account) and a box to paste the link.
+The same search runs in the interview form and the "how did it go?" pop-up, about a second after a full name is typed (`components/loopback/profile-finder.tsx`). A single result that matches the full name and mentions the company is filled in; anything less certain is offered as a choice.
+
+Without a key, each person shows a "Search on LinkedIn" button (LinkedIn's own search, in the candidate's own account) and a box to paste the link.
 
 ## Turning on profile suggestions
 

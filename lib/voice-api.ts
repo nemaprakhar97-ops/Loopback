@@ -149,7 +149,7 @@ export async function findPeople(request: Request): Promise<Response> {
     const data = (await response.json()) as { web?: { results?: unknown } };
     return json({
       searched: true,
-      matches: profileMatches(data.web?.results, name, linkedInField),
+      matches: profileMatches(data.web?.results, name, company, linkedInField),
     });
   } catch {
     return json({ searched: false, matches: [] });

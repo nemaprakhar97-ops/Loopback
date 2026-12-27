@@ -25,8 +25,8 @@ export default function Terms() {
         <li>Don&apos;t write several reviews of the same person from different accounts.</li>
         <li>Don&apos;t share confidential information you agreed to keep private.</li>
         <li>
-          Use the people suggestions in voice notes only to identify who you dealt with. Don&apos;t
-          copy, store in bulk or resell search results.
+          Use LinkedIn profile suggestions only to identify who you dealt with. Don&apos;t copy,
+          store in bulk or resell search results.
         </li>
       </ul>
 
