@@ -59,6 +59,7 @@ import cover from "./cover.json";
 import { NAV_CSS, NAV_HTML, setupNav } from "@/lib/nav";
 import Directory from "@/components/loopback/directory";
 import FixStep from "@/components/loopback/fix-step";
+import OwnContacts from "@/components/loopback/own-contacts";
 import OwnWaits from "@/components/loopback/own-waits";
 import CheckIns from "@/components/loopback/checkins";
 import ResponseSharing from "@/components/loopback/response-sharing";
@@ -79,6 +80,8 @@ import Founder from "@/components/loopback/founder";
 function track(detail: string) {
   window.dispatchEvent(new CustomEvent("loopback-action", { detail }));
 }
+// The home page shows fictional examples only to people without applications of their own.
+const coverWithoutExamples = cover.home.replace(/<!--example-->[\s\S]*?<!--\/example-->/g, "");
 const NUDGE_KEY = "loopback.nudge.v1";
 function nudgeMemory(): NudgeMemory {
   try {
@@ -1189,7 +1192,7 @@ export default function Home() {
               b.textContent = "Select the message above to copy it";
             }
           }}
-          dangerouslySetInnerHTML={{ __html: cover.home }}
+          dangerouslySetInnerHTML={{ __html: ownData ? coverWithoutExamples : cover.home }}
         />
       </>
     );
@@ -1520,14 +1523,28 @@ export default function Home() {
                   contribute={contribute}
                   own={
                     ownData
-                      ? (search) => (
-                          <OwnWaits
-                            records={processes}
-                            today={dateAt()}
-                            q={search}
-                            save={saveOwn}
-                          />
-                        )
+                      ? (search, tab) =>
+                          tab === "Company" ? (
+                            <OwnWaits
+                              records={processes}
+                              today={dateAt()}
+                              q={search}
+                              save={saveOwn}
+                            />
+                          ) : (
+                            <OwnContacts
+                              key={tab}
+                              records={processes}
+                              kind={
+                                tab === "HR agency"
+                                  ? "agency"
+                                  : tab === "Interviewer"
+                                    ? "interviewer"
+                                    : "hr"
+                              }
+                              q={search}
+                            />
+                          )
                       : null
                   }
                 />
