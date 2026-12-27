@@ -64,7 +64,14 @@ import FixStep from "@/components/loopback/fix-step";
 import OwnContacts from "@/components/loopback/own-contacts";
 import OwnWaits from "@/components/loopback/own-waits";
 import { HrRatings, InterviewerRatings } from "@/components/loopback/review-ratings";
-import { HR_QUESTIONS, applyToRounds, hrScore, withScores, type Suggestion } from "@/lib/ratings";
+import {
+  HR_QUESTIONS,
+  applyToRounds,
+  hrScore,
+  ratedRounds,
+  withScores,
+  type Suggestion,
+} from "@/lib/ratings";
 import CheckIns from "@/components/loopback/checkins";
 import ResponseSharing from "@/components/loopback/response-sharing";
 import EmailImport from "@/components/loopback/email-import";
@@ -1904,7 +1911,8 @@ export default function Home() {
                       checked={shareRounds}
                       onChange={(e) => includeRounds(e.target.checked)}
                     />{" "}
-                    Share interviewer names and ratings too. Leave off to rate HR only.
+                    Share interviewer names and ratings too. Leave off to rate HR only. Anyone you
+                    don&apos;t rate is left out.
                   </label>
                   {!!reviewing?.existing?.rounds?.length && !shareRounds && (
                     <p>Leaving this off removes the interviewer ratings you shared before.</p>
@@ -1929,7 +1937,7 @@ export default function Home() {
                   onTime:
                     draft.promised === "no" ? "not-applicable" : draft.onTime || "not-applicable",
                   rating: overall,
-                  rounds: shareRounds ? withScores(reviewRounds) : [],
+                  rounds: shareRounds ? ratedRounds(withScores(reviewRounds)) : [],
                   company: p.company,
                   coordinator: p.coordinator,
                   linkedinUrl: p.linkedinUrl,

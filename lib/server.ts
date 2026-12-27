@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import type { ExperienceReview, Interview, Session } from "./types";
 import { identify } from "./auth";
 import { publicResponses, syncResponses } from "./response-sharing";
+import { ratedRounds } from "./ratings";
 import { COMPANY_MIN, NAMED_MIN, companyStats, redactNamedPeople } from "./levels";
 import {
   ApiError,
@@ -339,7 +340,7 @@ export async function companies(): Promise<Response> {
 }
 /** Rounds as they appear in a shared review: no time spent and no interviewer profile links. */
 const sharedRounds = (process: Interview) =>
-  (process.rounds || []).map((r) => ({
+  ratedRounds(process.rounds || []).map((r) => ({
     ...r,
     minutes: 0,
     people: r.people.map(({ linkedinUrl: _private, ...p }) => p),
