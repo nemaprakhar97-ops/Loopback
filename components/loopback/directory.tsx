@@ -460,7 +460,7 @@ export default function Directory({
   renderReview: (r: Review) => ReactNode;
   contribute: () => void;
   /** The signed-in user's own applications, shown only to them. Null without any. */
-  own: ((search: string) => ReactNode) | null;
+  own: ((search: string, tab: Tab) => ReactNode) | null;
 }) {
   const [type, choose] = useState<Tab>(
       route?.kind === "agency"
@@ -558,7 +558,7 @@ export default function Directory({
             a person first wrote. Shorter bars are better. Review scores appear once{" "}
             {companyMinimum} different people have shared a review.
           </p>
-          {own?.(q)}
+          {own?.(q, type)}
           {own && <h2 className="own8-next">From all candidates</h2>}
           <Companies
             list={companies}
@@ -576,6 +576,8 @@ export default function Directory({
             interviewer per review, grouped by company. A person&apos;s name appears once{" "}
             {NAMED_MIN} different people have reviewed them.
           </p>
+          {own?.(q, type)}
+          {own && <h2 className="own8-next">From all candidates</h2>}
           <Interviewers data={data} q={q} demo={demo} open={open} />
         </>
       ) : (
@@ -590,6 +592,8 @@ export default function Directory({
               ` ${plural(hiddenCount, "review counts", "reviews count")} towards the company until then.`}{" "}
             Open a name to read what candidates said.
           </p>
+          {own?.(q, type)}
+          {own && <h2 className="own8-next">From all candidates</h2>}
           <div className="profiles8">
             {profiles.map((p) => (
               <RecruiterCard key={p.key} p={p} demo={demo} />
