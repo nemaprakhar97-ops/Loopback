@@ -5,6 +5,7 @@
 // independent accounts have reviewed them (see lib/levels.ts), so a review
 // without a name or LinkedIn URL never forms an individual profile here.
 import { HR_QUESTIONS, tally, type HrQuestion } from "./ratings";
+import { hrSides } from "./levels";
 import type { ExperienceReview } from "./types";
 
 export type RecruiterKind = "individual" | "agency";
@@ -124,7 +125,7 @@ export function recruiterProfiles(
   kind: RecruiterKind,
 ): RecruiterProfile[] {
   const groups = new Map<string, { name: string; context: string; reviews: ExperienceReview[] }>();
-  for (const review of reviews) {
+  for (const review of reviews.flatMap(hrSides)) {
     const key = kind === "agency" ? agencyKey(review) : individualKey(review);
     if (!key) continue;
     const group = groups.get(key) || {

@@ -563,7 +563,8 @@ export default function Directory({
             <b>ATS rejection</b> is the wait from applying to an automatic rejection. A slow one is
             the company&apos;s system, not its recruiters. <b>HR communication</b> is the wait until
             a person first wrote. Shorter bars are better. Review scores appear{" "}
-            {fromReviews(companyMinimum)}.
+            {fromReviews(companyMinimum)}. An agency recruiter&apos;s rating never counts towards
+            the company they hire for.
           </p>
           {own?.(q, type)}
           {own && <h2 className="own8-next">From all candidates</h2>}

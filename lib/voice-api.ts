@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { ApiError, dateField, linkedInField, textField } from "./backend/validation";
 import { body, database, json, ownedInterview, readBytes, sameOrigin, user } from "./server";
 import { SUGGESTION_SCHEMA, cleanSuggestion, suggestionPrompt } from "./ratings";
+import { viaAgency } from "./levels";
 import { daysBetween } from "./tracker";
 import {
   DETAILS_SCHEMA,
@@ -137,7 +138,7 @@ export async function suggestRatings(request: Request): Promise<Response> {
   const rounds = process.rounds || [];
   const raw = await ask(
     owner,
-    suggestionPrompt(process.coordinator, rounds),
+    suggestionPrompt(process.coordinator, rounds, viaAgency(process) ? process.company : ""),
     account,
     SUGGESTION_SCHEMA,
   );

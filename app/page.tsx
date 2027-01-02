@@ -40,6 +40,7 @@ import {
   type Session,
   type Stage,
   type Answer,
+  type CompanyHr,
   type Round,
 } from "@/lib/types";
 import {
@@ -79,7 +80,7 @@ import CompanyGroups, { Scale } from "@/components/loopback/company-groups";
 import { stepsFor } from "@/lib/groups";
 import { checkIns, type CheckInAnswer } from "@/lib/tracker";
 import type { CompanyResponses } from "@/lib/response-times";
-import { COMPANY_MIN, companyStats, type CompanyStats } from "@/lib/levels";
+import { COMPANY_MIN, companyStats, viaAgency, type CompanyStats } from "@/lib/levels";
 import { parseProfileHash, type RecruiterKind } from "@/lib/recruiters";
 import Entry, { RoundSummary } from "@/components/loopback/rounds";
 import { estimate } from "@/lib/types";
@@ -112,7 +113,27 @@ type Draft = {
   schedule?: Answer;
   followup?: Answer;
   period: string;
+  /** Set when the company's own HR is rated next to an agency recruiter. */
+  companyHr?: HrPart | null;
 };
+/** One person's HR answers in the form. */
+type HrPart = Omit<Draft, "period" | "companyHr"> & { coordinator: string };
+const EMPTY_HR: HrPart = {
+  coordinator: "",
+  rating: 0,
+  promised: "",
+  onTime: "",
+  closure: "ongoing",
+  feedback: "None",
+};
+/** The form's required selects guarantee answers before this is used. */
+const finishedHr = (x: HrPart): CompanyHr => ({
+  ...x,
+  coordinator: x.coordinator.trim(),
+  rating: x.rating || hrScore(x),
+  promised: x.promised || "no",
+  onTime: x.promised === "no" ? "not-applicable" : x.onTime || "not-applicable",
+});
 type CompanyFeed = {
   minimum: number;
   companies: CompanyStats[];
@@ -770,7 +791,11 @@ export default function Home() {
     }
   }
   function startReview(process: Interview, existing?: ExperienceReview) {
-    const found = existing || allReviews.find((r) => r.processId === process.id && r.mine);
+    // A profile may show one side of a review. Editing always opens the whole of it.
+    const found =
+      allReviews.find((r) => r.id === existing?.id) ||
+      existing ||
+      allReviews.find((r) => r.processId === process.id && r.mine);
     const rounds = process.rounds || [];
     // Interviewers are included by default when named: the preview shows exactly what is shared.
     includeRounds(
@@ -798,6 +823,7 @@ export default function Home() {
             schedule: found.schedule,
             followup: found.followup,
             period: found.period,
+            companyHr: found.companyHr,
           }
         : {
             rating: process.hrRating || 0,
@@ -829,6 +855,11 @@ export default function Home() {
     );
   }
   const overall = draft.rating || hrScore(draft);
+  const agencyHr = !!reviewing && viaAgency(reviewing.process);
+  // Null when the company's own HR isn't rated, so an edit can also take the rating away.
+  const companyHr = agencyHr && draft.companyHr ? finishedHr(draft.companyHr) : null;
+  const editCompanyHr = (changes: Partial<HrPart>) =>
+    setDraft((d) => ({ ...d, companyHr: { ...EMPTY_HR, ...d.companyHr, ...changes } }));
   /** Asks the server to turn the private account into answers. The candidate checks them. */
   async function suggest() {
     if (!reviewing) return;
@@ -843,11 +874,22 @@ export default function Home() {
           text: account.trim().slice(0, MAX_TRANSCRIPT),
         }),
       });
-      const { hr, people } = suggestion;
+      const { hr, companyHr: own, people } = suggestion;
+      const given = (x: object) => Object.fromEntries(Object.entries(x).filter(([, v]) => v));
       setDraft((d) => ({
         ...d,
-        ...(Object.fromEntries(Object.entries(hr).filter(([, v]) => v)) as Partial<Draft>),
+        ...(given(hr) as Partial<Draft>),
         ...(hr.promised === "no" ? { onTime: "not-applicable" as const } : {}),
+        ...(agencyHr && Object.keys(given(own)).length
+          ? {
+              companyHr: {
+                ...EMPTY_HR,
+                ...d.companyHr,
+                ...(given(own) as Partial<HrPart>),
+                ...(own.promised === "no" ? { onTime: "not-applicable" as const } : {}),
+              },
+            }
+          : {}),
       }));
       setReviewRounds((rounds) => applyToRounds(rounds, people));
       setSuggested("Ratings filled in from your words. Check each one before you continue.");
@@ -865,6 +907,12 @@ export default function Home() {
       setFormError("Answer at least two questions about HR, or choose an overall rating.");
       return;
     }
+    if (companyHr && !companyHr.rating) {
+      setFormError(
+        `Answer at least two questions about ${reviewing?.process.company}'s HR, or choose an overall rating.`,
+      );
+      return;
+    }
     setReviewStep("preview");
   }
   async function publishReview() {
@@ -878,6 +926,7 @@ export default function Home() {
         const story: ExperienceReview = {
           ...draft,
           rating: overall,
+          companyHr: companyHr || undefined,
           rounds: shareRounds ? rounds : [],
           id: reviewing.existing?.id || `demo-review-${crypto.randomUUID()}`,
           processId: p.id,
@@ -911,7 +960,13 @@ export default function Home() {
           reviewing.existing ? `/api/reviews/${reviewing.existing.id}` : "/api/reviews",
           {
             method: reviewing.existing ? "PATCH" : "POST",
-            body: JSON.stringify({ ...draft, rating: overall, shareRounds, processId: p.id }),
+            body: JSON.stringify({
+              ...draft,
+              rating: overall,
+              companyHr,
+              shareRounds,
+              processId: p.id,
+            }),
           },
         );
         if (!reviewing.existing) track("recruiter_shared");
@@ -1091,6 +1146,23 @@ export default function Home() {
     setNewUpdate({ title: "", detail: "", date: dateAt(), nextUpdate: "", from: "" });
   };
   const p = reviewing?.process;
+  const hrFacts = (r: CompanyHr, outcome?: string) => (
+    <div className="fact-grid">
+      {[
+        ...HR_QUESTIONS.filter((q) => r[q.id]).map((q) => [q.label, r[q.id]]),
+        ["Update promised", r.promised],
+        ["On time", r.promised === "no" ? "N/A" : r.onTime],
+        ["Told the decision", r.closure],
+        ["Feedback", r.feedback],
+        ...(outcome ? [["Stage", outcome]] : []),
+      ].map(([k, v]) => (
+        <div className="fact-item" key={k}>
+          <small>{k}</small>
+          <div>{v}</div>
+        </div>
+      ))}
+    </div>
+  );
   const card = (r: ExperienceReview, preview = false) => (
     <article className="review-card" key={r.id}>
       <div className="review-card-top">
@@ -1098,7 +1170,8 @@ export default function Home() {
         <Stars value={r.rating} />
       </div>
       <p className="review-meta">
-        {r.company} · {r.role} · {r.period} · {r.channel} {r.agency && " · " + r.agency}
+        {r.company} · {r.role} · {r.period} {r.channel !== "Other" && " · " + r.channel}{" "}
+        {r.agency && " · " + r.agency}
       </p>
       {r.linkedinUrl && (
         <a className="subtle-link" target="_blank" rel="noreferrer" href={r.linkedinUrl}>
@@ -1106,23 +1179,18 @@ export default function Home() {
         </a>
       )}
       <span className="sample-pill">{r.isDemo ? "Fictional example" : "Self-reported"}</span>
-      {
-        <div className="fact-grid">
-          {[
-            ...HR_QUESTIONS.filter((q) => r[q.id]).map((q) => [q.label, r[q.id]]),
-            ["Update promised", r.promised],
-            ["On time", r.promised === "no" ? "N/A" : r.onTime],
-            ["Told the decision", r.closure],
-            ["Feedback", r.feedback],
-            ["Stage", r.outcome],
-          ].map(([k, v]) => (
-            <div className="fact-item" key={k}>
-              <small>{k}</small>
-              <div>{v}</div>
-            </div>
-          ))}
-        </div>
-      }
+      {hrFacts(r, r.outcome)}
+      {r.companyHr && (
+        <>
+          <div className="review-card-top">
+            <strong>
+              {r.companyHr.coordinator || "Hiring team"} · HR at {r.company}
+            </strong>
+            <Stars value={r.companyHr.rating} />
+          </div>
+          {hrFacts(r.companyHr)}
+        </>
+      )}
       {!!r.rounds?.length && <RoundSummary rounds={r.rounds} />}
       {!preview && (
         <div className="actions">
@@ -1902,6 +1970,38 @@ export default function Home() {
                 value={draft}
                 onChange={(changes) => setDraft((d) => ({ ...d, ...changes }) as Draft)}
               />
+              {agencyHr && (
+                <>
+                  <h3>HR at {p.company}</h3>
+                  <label className="privacy-note">
+                    <input
+                      type="checkbox"
+                      checked={!!draft.companyHr}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, companyHr: e.target.checked ? EMPTY_HR : null }))
+                      }
+                    />{" "}
+                    Rate {p.company}&apos;s own HR too. The rating above counts only for{" "}
+                    {p.coordinator || "the recruiter"} and {p.agency}.
+                  </label>
+                  {draft.companyHr && (
+                    <>
+                      <Field full label="Their name (optional, shown publicly)">
+                        <input
+                          className="input"
+                          maxLength={160}
+                          value={draft.companyHr.coordinator}
+                          onChange={(e) => editCompanyHr({ coordinator: e.target.value })}
+                        />
+                      </Field>
+                      <HrRatings
+                        value={draft.companyHr}
+                        onChange={(changes) => editCompanyHr(changes as Partial<HrPart>)}
+                      />
+                    </>
+                  )}
+                </>
+              )}
               {!!reviewRounds.length && (
                 <>
                   <h3>Interviewers</h3>
@@ -1937,6 +2037,7 @@ export default function Home() {
                   onTime:
                     draft.promised === "no" ? "not-applicable" : draft.onTime || "not-applicable",
                   rating: overall,
+                  companyHr: companyHr || undefined,
                   rounds: shareRounds ? ratedRounds(withScores(reviewRounds)) : [],
                   company: p.company,
                   coordinator: p.coordinator,

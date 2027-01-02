@@ -781,6 +781,80 @@ checks += 7;
   checks += 2;
 }
 
+// Through an agency, the recruiter and the company's own HR are rated separately.
+{
+  const company = "Two Sided Labs";
+  const stats = async (who = null) =>
+    (await call("companies", request("/api/companies", "GET", undefined, who))).companies.find(
+      (c) => c.company === company,
+    );
+  const add = async (agency, actor) =>
+    (
+      await call(
+        "createProcess",
+        request("/api/processes", "POST", { ...entry, company, agency }, actor),
+        undefined,
+        201,
+      )
+    ).process.id;
+  const processId = await add("Synthetic agency", "two");
+  const draft = { ...reviewDraft, processId, rating: 2 };
+  const post = (change, actor, status) =>
+    call(
+      "createReview",
+      request("/api/reviews", "POST", { ...draft, ...change }, actor),
+      undefined,
+      status,
+    );
+  const answersGiven = {
+    coordinator: "Company Side Person",
+    rating: 5,
+    promised: "no",
+    onTime: "not-applicable",
+    closure: "yes",
+    feedback: "Generic",
+    informed: "Yes",
+  };
+  const companyHr = { ...answersGiven, note: "PRIVATE-COMPANY-WORDS" };
+  await post({ companyHr }, null, 401);
+  await post({ companyHr }, "b", 404);
+  await post({ companyHr: { ...answersGiven, rating: 0 } }, "two", 400);
+  await post({ companyHr: { ...answersGiven, closure: "maybe" } }, "two", 400);
+  const { review: shared } = await post({}, "two", 201);
+  assert.equal(await stats(), undefined, "the recruiter's rating is not the company's");
+  const edit = (change, actor, status) =>
+    call(
+      "updateReview",
+      request("/api/reviews", "PATCH", change, actor),
+      shared.id,
+      ...(status ? [status] : []),
+    );
+  await edit({ companyHr }, "b", 404);
+  await edit({ companyHr }, "mod", 404);
+  await edit({ companyHr }, "two");
+  await edit({ informed: "No" }, "two");
+  for (const who of [null, "b", "two", "mod"]) {
+    const s = await stats(who);
+    assert.equal(s.rating, 5);
+    assert.equal(s.decisionRate, 1);
+    assert.equal(s.silenceRate, 0);
+    assert.ok(!JSON.stringify(s).includes("Company Side Person"), "company scores name nobody");
+    const feed = await call("listReviews", request("/api/reviews", "GET", undefined, who));
+    const seen = feed.reviews.find((r) => r.id === shared.id);
+    assert.equal(seen.rating, 2, "the recruiter keeps their own rating");
+    assert.deepEqual(seen.companyHr, answersGiven);
+    checks += 6;
+  }
+  await edit({ companyHr: null }, "two");
+  assert.equal(await stats(), undefined, "the company rating can be taken back");
+  // Without an agency there is one rating, so a second one is ignored.
+  const direct = await add("", "two");
+  const { review: single } = await post({ processId: direct, companyHr }, "two", 201);
+  assert.equal(single.companyHr, undefined);
+  assert.equal((await stats()).rating, 2);
+  checks += 4;
+}
+
 // Account deletion removes everything linked to the account and nobody else's data.
 {
   const goner = await call(
