@@ -7,6 +7,7 @@ import {
   CHANNELS,
   STAGES,
   type Answer,
+  type CompanyHr,
   type Channel,
   type Interview,
   type JournalEvent,
@@ -258,10 +259,10 @@ export interface ReviewInput {
   schedule?: Answer;
   followup?: Answer;
   period: string;
+  companyHr?: CompanyHr;
 }
 
-export function validateReview(raw: unknown): ReviewInput {
-  const body = object(raw);
+function hrFields(body: JsonObject) {
   if (
     typeof body.rating !== "number" ||
     !Number.isInteger(body.rating) ||
@@ -293,7 +294,19 @@ export function validateReview(raw: unknown): ReviewInput {
     ),
     // Ratings only: words sent with a review are never stored with it.
     ...answerFields(body, HR_QUESTIONS),
+  };
+}
+
+export function validateReview(raw: unknown): ReviewInput {
+  const body = object(raw);
+  // Optional. An empty value means the company's own HR was not rated.
+  const own = body.companyHr == null ? null : object(body.companyHr);
+  return {
+    ...hrFields(body),
     period: textField(body.period, "Interview period", 40),
+    ...(own && {
+      companyHr: { coordinator: textField(own.coordinator, "HR name", 160), ...hrFields(own) },
+    }),
   };
 }
 

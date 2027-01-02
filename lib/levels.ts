@@ -39,6 +39,25 @@ export function interviewerKey(name: string, company: string) {
   return norm(name) ? norm(name) + "|" + norm(company) : "";
 }
 
+/** True when the HR contact works for an agency, not for the hiring company. */
+export const viaAgency = (x: { agency: string; company: string }) =>
+  !!norm(x.agency) && norm(x.agency) !== norm(x.company);
+
+/** The company's own HR from an agency application, as a review of its own. */
+export function companySide(review: ExperienceReview): ExperienceReview | null {
+  if (!viaAgency(review) || !review.companyHr) return null;
+  const { companyHr, informed: _i, schedule: _s, followup: _f, rounds: _r, ...shared } = review;
+  // The channel was the agency recruiter's.
+  return { ...shared, agency: "", linkedinUrl: "", channel: "Other", ...companyHr };
+}
+
+/** Each HR rating in a review with the person or team it is about. */
+export function hrSides(review: ExperienceReview): ExperienceReview[] {
+  const { companyHr: _, ...main } = review;
+  const side = companySide(review);
+  return side ? [main, side] : [main];
+}
+
 export interface OwnedReview {
   owner: string;
   review: ExperienceReview;
@@ -61,7 +80,7 @@ export function redactNamedPeople(
   viewer?: string,
   min = NAMED_MIN,
 ): ExperienceReview[] {
-  const recruiterCount = distinctOwners(rows, (r) => [recruiterKey(r)]);
+  const recruiterCount = distinctOwners(rows, (r) => hrSides(r).map(recruiterKey));
   const interviewerCount = distinctOwners(rows, (r) =>
     (r.rounds || []).flatMap((round) => round.people.map((p) => interviewerKey(p.name, r.company))),
   );
@@ -70,6 +89,10 @@ export function redactNamedPeople(
     const key = recruiterKey(review);
     const recruiterShown = !key || recruiterCount(key) >= min;
     let hidden = !recruiterShown;
+    const side = companySide(review);
+    const sideKey = side && recruiterKey(side);
+    const sideShown = !sideKey || recruiterCount(sideKey) >= min;
+    if (!sideShown) hidden = true;
     const rounds = (review.rounds || []).map((round) => ({
       ...round,
       people: round.people.map((p) => {
@@ -82,6 +105,9 @@ export function redactNamedPeople(
     return {
       ...review,
       ...(recruiterShown ? {} : { coordinator: "", linkedinUrl: "" }),
+      ...(sideShown || !review.companyHr
+        ? {}
+        : { companyHr: { ...review.companyHr, coordinator: "" } }),
       rounds,
       ...(hidden ? { namesHidden: true } : {}),
     };
@@ -92,7 +118,7 @@ export interface CompanyStats {
   company: string;
   reviews: number;
   contributors: number;
-  /** Average HR communication rating, 1–5. */
+  /** Average rating of the company's own HR, 1–5. Agency recruiters are not counted. */
   rating: number;
   /** Share of finished processes where the candidate was told the decision. */
   decisionRate: number | null;
@@ -110,9 +136,11 @@ const rate = (values: boolean[]) =>
 /** Company-level aggregates from shared reviews. Companies below `min` contributors are left out. */
 export function companyStats(rows: OwnedReview[], min = COMPANY_MIN): CompanyStats[] {
   const groups = new Map<string, OwnedReview[]>();
-  for (const row of rows) {
-    const key = norm(row.review.company);
-    if (key) groups.set(key, [...(groups.get(key) || []), row]);
+  for (const { owner, review } of rows) {
+    // An agency recruiter's conduct is not the company's: only its own HR counts.
+    const own = viaAgency(review) ? companySide(review) : review;
+    const key = norm(review.company);
+    if (key && own) groups.set(key, [...(groups.get(key) || []), { owner, review: own }]);
   }
   const result: CompanyStats[] = [];
   for (const items of groups.values()) {

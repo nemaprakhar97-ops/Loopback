@@ -5,6 +5,7 @@ Loopback is Prakhar Nema's independent, non-commercial project for job seekers i
 ## Product rules
 
 - Three review levels: **Company** (hiring experience, responsiveness, efficiency), **Recruiter and HR agency** (communication, ghosting, feedback, accountability), **Interviewer and reporting manager** (conduct, leadership, culture, mentorship).
+- When an agency's recruiter was the HR contact, their rating belongs to them and the agency only. The company's own HR is rated separately, if at all, and only that feeds the company score.
 - Company-level aggregates may be public. Launch phase (Prakhar, 2026-12-27): every shared review of a named person is public from the first one. Later this goes back to at least **5** independent reviews (`NAMED_MIN` in `lib/levels.ts`).
 - Give value before asking: tracker, ghosting detection, follow-up reminders, portal analytics and company insights work with zero contributions.
 - Shared reviews are ratings only (Prakhar, 2026-12-27). What a candidate writes stays in their private notes; it can be turned into suggested ratings on fixed questions, which they check, preview and approve. The server never stores or sends written text with a shared review. Ratings are open to everyone. Direct-report manager reviews still need one genuine contribution, and their written example is only for its author and the moderator.

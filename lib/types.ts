@@ -144,6 +144,8 @@ export interface ExperienceReview {
   informed?: Answer;
   schedule?: Answer;
   followup?: Answer;
+  /** The company's own HR, rated apart from the agency recruiter above. */
+  companyHr?: CompanyHr;
   isDemo: boolean;
   evidence: "Self-reported";
   createdAt: string;
@@ -151,6 +153,19 @@ export interface ExperienceReview {
   /** Set when a named person in this review is hidden until enough independent reviews exist. */
   namesHidden?: boolean;
 }
+/** Same questions as the main HR rating. The name is optional. */
+export type CompanyHr = Pick<
+  ExperienceReview,
+  | "coordinator"
+  | "rating"
+  | "promised"
+  | "onTime"
+  | "closure"
+  | "feedback"
+  | "informed"
+  | "schedule"
+  | "followup"
+>;
 export interface Session {
   signedIn: boolean;
   name: string;

@@ -3,7 +3,7 @@ import type { ExperienceReview, Interview, Session } from "./types";
 import { identify } from "./auth";
 import { publicResponses, syncResponses } from "./response-sharing";
 import { ratedRounds } from "./ratings";
-import { COMPANY_MIN, NAMED_MIN, companyStats, redactNamedPeople } from "./levels";
+import { COMPANY_MIN, NAMED_MIN, companyStats, redactNamedPeople, viaAgency } from "./levels";
 import {
   ApiError,
   enumField,
@@ -366,6 +366,7 @@ export async function createReview(request: Request): Promise<Response> {
   const payload = {
     ...reviewContext(process),
     ...clean,
+    companyHr: viaAgency(process) ? clean.companyHr : undefined,
     rounds: input.shareRounds === true ? sharedRounds(process) : [],
     period: clean.period || (process.appliedDate || now).slice(0, 7),
     isDemo: false,
@@ -399,6 +400,7 @@ export async function updateReview(request: Request, id: string): Promise<Respon
   const payload = {
     ...reviewContext(process),
     ...clean,
+    companyHr: viaAgency(process) ? clean.companyHr : undefined,
     rounds: input.shareRounds === true ? sharedRounds(process) : [],
     period: clean.period || (process.appliedDate || row.created_at).slice(0, 7),
     isDemo: false,

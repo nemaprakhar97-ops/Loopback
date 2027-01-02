@@ -4,6 +4,7 @@ Every product, privacy, hosting and business decision, newest first. Dates are I
 
 ## 2027-01-02
 
+- **An agency's recruiter and the company's own HR are rated separately** (PR 33). Prakhar: "We'll rate both and expand the ratings on our portal." One application held one HR rating, so a score for an agency recruiter also became the hiring company's score. Now the recruiter's rating stays with the recruiter and the agency. The company's own HR can be named and rated on the same questions, and only that rating feeds the company score. A company with only agency reviews shows no review score until its own HR is rated.
 - **Email import leaves a name empty rather than guess it wrong** (PR 32). Prakhar asked for guardrails "so that next time these kind of titles and companies are not fetched and it fetches more accurately". "Oraclecloud", "#jobtitle" and "Do Not Reply" had been saved as companies or roles. Every name now passes one set of checks (`isJunkCompany`, `isJunkRole` in `lib/email-import.ts`), also before it can count in public response times. An empty company is shown in the review list for the user to fill in, and "Add all" skips it. Entries already in a tracker are not changed by this.
 
 ## 2026-12-27

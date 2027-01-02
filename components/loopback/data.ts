@@ -212,6 +212,15 @@ export function makeExampleReviews(): ExperienceReview[] {
       createdAt: new Date(Date.now() - i * 86400000 * 3).toISOString(),
     };
   });
+  samples[0].companyHr = {
+    coordinator: "Farhan Dutta",
+    rating: 4,
+    informed: "Yes",
+    promised: "no",
+    onTime: "not-applicable",
+    closure: "yes",
+    feedback: "Generic",
+  };
   samples[1].rounds = [
     {
       kind: "Functional",
