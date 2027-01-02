@@ -72,6 +72,18 @@ Claude can prepare the listing text and walk through each screen.
 - The private key (the address's random part) can only add items to that user's review list. It cannot read, change or delete anything.
 - Limits: 500 emails per address per day, 500 waiting imports, 25 MB per email, 50 attached emails per forwarded batch.
 
+## Company and role guardrails (PR 32)
+
+The company is looked for in this order, and the first name that passes the checks is used:
+
+1. Wording in the subject, then the body ("Thank you for applying to …").
+2. The sender's display name, without words such as "Careers", "Do Not Reply" or "Workday".
+3. The name in the address (`examplebank@myworkday.com`, or the sender's own domain), spelled the way the email spells it ("Example Bank").
+4. The sign-off ("Talent Acquisition Team, Example Bank"), then the copyright line.
+5. The address as it is. On a hiring system, a code shorter than five letters is not used.
+
+`isJunkCompany` and `isJunkRole` reject template fields, mailbox names, hiring systems' domains, places, links and sentence fragments. If nothing passes, the field stays empty and the user fills it in. `checkedDraft` applies the same checks to imports that were already waiting. To block a new bad name, add it there and add a made-up sample to `lib/email-samples.test.mjs`.
+
 ## Code
 
 | File                                                     | What it does                                                                                                                                                                         |

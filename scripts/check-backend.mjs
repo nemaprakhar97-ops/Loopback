@@ -1277,6 +1277,51 @@ checks += 7;
     assert.equal(kept.imports.length, 1);
     checks += 2;
   }
+  // A junk name that was waiting before the guardrails is emptied, and never added as it is.
+  {
+    sqlite
+      .prepare(
+        "INSERT INTO email_imports (id, owner_id, fingerprint, via, payload, created_at) SELECT ?, user_id, 'old-junk', 'forward', ?, ? FROM import_addresses WHERE token = ?",
+      )
+      .run(
+        "11111111-1111-4111-8111-111111111111",
+        JSON.stringify({
+          kind: "applied",
+          company: "Oraclecloud",
+          role: "#jobtitle",
+          portal: "Oracle Recruiting",
+          date: "2026-12-07",
+          senderDomain: "oraclecloud.com",
+          subject: "Your job application",
+        }),
+        new Date().toISOString(),
+        mine.key,
+      );
+    const list = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
+    const old = list.imports.find((item) => item.id.startsWith("11111111"));
+    assert.equal(old.company, "");
+    assert.equal(old.role, "");
+    const all = await importCall(
+      "acceptAll",
+      request("/api/imports", "POST", { action: "accept-all" }, "imp1"),
+    );
+    assert.equal(all.added, 0);
+    await importCall(
+      "handleImport",
+      request("/api/imports/x", "POST", { action: "accept" }, "imp1"),
+      old.id,
+      400,
+    );
+    const named = await importCall(
+      "handleImport",
+      request("/api/imports/x", "POST", { action: "accept", company: "Synthetic Oil" }, "imp1"),
+      old.id,
+      201,
+    );
+    assert.equal(named.process.company, "Synthetic Oil");
+    assert.equal(named.process.role, "Role not stated");
+    checks += 5;
+  }
   // Dismissing, resetting and turning off.
   await imports.ingest(mine.key, { ...applied, date: "Tue, 8 Dec 2026 10:00:00 +0530" }, "forward");
   const again = await importCall("listImports", request("/api/imports", "GET", undefined, "imp1"));
