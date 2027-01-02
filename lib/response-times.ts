@@ -6,7 +6,7 @@
 //
 // Pure functions, shared by the server, the UI and tests. Only the company, the role and
 // the day counts ever leave a private tracker, and only while the owner leaves it on.
-import { companyKey } from "./email-import";
+import { companyKey, isJunkCompany } from "./email-import";
 import { isReply, stepsFor } from "./groups";
 import { daysBetween } from "./tracker";
 import type { Interview } from "./types";
@@ -37,7 +37,7 @@ const roleKey = (value: string) =>
 
 /** False for words an import leaves when the email named no company. */
 const isCompany = (name: string) =>
-  Boolean(name) && !/^(unknown company|(do[\s_-]*not|no)[\s_-]*reply|client of .*)$/i.test(name);
+  Boolean(name) && !isJunkCompany(name) && !/^client of /i.test(name);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** What one application adds to its company's response times, or null when nothing can be measured. */

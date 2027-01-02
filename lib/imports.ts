@@ -13,6 +13,7 @@ import { body, database, json, user } from "./server";
 import { syncResponses } from "./response-sharing";
 import {
   applyImport,
+  checkedDraft,
   classifyEmail,
   forwardingConfirmation,
   matchProcess,
@@ -110,7 +111,7 @@ export async function listImports(request: Request): Promise<Response> {
     // Oldest email first, so an application is added before its rejection updates it.
     imports: rows.results
       .map((r) => ({
-        ...(JSON.parse(r.payload) as ImportDraft),
+        ...checkedDraft(JSON.parse(r.payload) as ImportDraft),
         id: r.id,
         via: r.via,
         receivedAt: r.created_at,
@@ -327,7 +328,7 @@ async function ownedImport(id: string, owner: string): Promise<ImportDraft> {
     .bind(recordId(id), owner)
     .first<{ payload: string }>();
   if (!row) throw new ApiError(404, "This import was not found. It may have been handled already.");
-  return JSON.parse(row.payload) as ImportDraft;
+  return checkedDraft(JSON.parse(row.payload) as ImportDraft);
 }
 
 /**
@@ -351,6 +352,8 @@ async function acceptImport(request: Request, id: string, input: JsonObject): Pr
     company: input.company === undefined ? draft.company : textField(input.company, "Company", 160),
     role: input.role === undefined ? draft.role : textField(input.role, "Role", 160),
   };
+  if (!edited.company.trim())
+    throw new ApiError(400, "Add the company name first. The email doesn't say it clearly.");
   const db = database();
   const rows = await db
     .prepare(
@@ -447,7 +450,10 @@ export async function acceptAll(request: Request): Promise<Response> {
   };
   const chosen = pending.results.filter((r) => !only || only.has(r.id));
   const drafts = chosen
-    .map((r) => ({ id: r.id, draft: corrected(r.id, JSON.parse(r.payload) as ImportDraft) }))
+    .map((r) => ({
+      id: r.id,
+      draft: corrected(r.id, checkedDraft(JSON.parse(r.payload) as ImportDraft)),
+    }))
     .filter((item) => item.draft.company.trim())
     .sort((a, b) => a.draft.date.localeCompare(b.draft.date));
   const rows = await db

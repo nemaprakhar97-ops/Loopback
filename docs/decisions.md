@@ -2,6 +2,10 @@
 
 Every product, privacy, hosting and business decision, newest first. Dates are India time. Add an entry whenever a decision is made or changed, and say what it replaces. Code changes are listed in [CHANGELOG.md](../CHANGELOG.md); money ideas in [monetisation.md](monetisation.md).
 
+## 2027-01-02
+
+- **Email import leaves a name empty rather than guess it wrong** (PR 32). Prakhar asked for guardrails "so that next time these kind of titles and companies are not fetched and it fetches more accurately". "Oraclecloud", "#jobtitle" and "Do Not Reply" had been saved as companies or roles. Every name now passes one set of checks (`isJunkCompany`, `isJunkRole` in `lib/email-import.ts`), also before it can count in public response times. An empty company is shown in the review list for the user to fill in, and "Add all" skips it. Entries already in a tracker are not changed by this.
+
 ## 2026-12-27
 
 - **Only people who were rated are named** (PR 31). Publishing a shared interview used to include everyone listed in it, so an unrated person got an empty public profile. They are now left out on the server; the candidate's private entry keeps them.
